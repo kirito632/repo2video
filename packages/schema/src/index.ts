@@ -18,3 +18,5 @@ export type OverlapPolicy =
   | "strict_no_overlap"
   | "allow_connector_touch"
   | "overlay_exempt";
+
+export type SamplingMode = "steady_state" | "motion_sweep" | "vlm_review";

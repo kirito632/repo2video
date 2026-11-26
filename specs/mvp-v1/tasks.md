@@ -87,8 +87,8 @@
     - _Requirements: R1, R4, R5_
   - [x] 3.5 Checkpoint — Verify golden MP4 output frame count, audio duration alignment, and full-stack static checks
 
-- [ ] 4. Implement Dual-Gate Verification (`Gate A` + `Gate B`) & Deterministic Safe Fallback (`M3`: `S6`)
-  - [ ] 4.1 Implement `remotion-studio verify` CLI with single warm Headless Chromium, `audit_group`/`overlap_policy` DOM geometry engine, and Contact Sheet stitcher
+- [x] 4. Implement Dual-Gate Verification (`Gate A` + `Gate B`) & Deterministic Safe Fallback (`M3`: `S6`)
+  - [x] 4.1 Implement `remotion-studio verify` CLI with single warm Headless Chromium, `audit_group`/`overlap_policy` DOM geometry engine, and Contact Sheet stitcher
     - Files: `packages/remotion-studio/cli/verify-scenes.ts`, `packages/remotion-studio/src/audit/domGeometryAudit.ts`, `packages/remotion-studio/tests/domAudit.test.ts`
     - Details: Boot one Playwright Chromium page for the target scene list; seek across `computeGateASamplePlan`:
       - On `steadyStateFrames`: enforce `VIDEO_SPEC.safeZone`, `scrollWidth/scrollHeight` text overflow, and same-container `strict_no_overlap` AABB checks (exempting `allow_connector_touch` and `overlay_exempt`);
@@ -96,7 +96,7 @@
       - Composite steady-state PNGs with frame & `beat_id` labels into `media/contact_sheets/<scene_id>_attempt_<k>.png` and emit `GateACheckOutput[]` JSON.
     - Acceptance: Automated Playwright tests catching injected text overflow, card collision, and mid-spring viewport clipping while allowing valid node-connector touches.
     - _Requirements: R1, R6_
-  - [ ] 4.2 Implement `S6_VERIFY_REPAIR` local repair loop, merged Gate B Visual+Semantic VLM review, Diff recorder, and Safe-Mode Fallback
+  - [x] 4.2 Implement `S6_VERIFY_REPAIR` local repair loop, merged Gate B Visual+Semantic VLM review, Diff recorder, and Safe-Mode Fallback
     - Files: `repo2video/stages/s6_verify_repair.py`, `tests/test_s6_verify_repair.py`
     - Details:
       - Run Gate A first; if failed, short-circuit VLM and invoke `respond_structured` for scene-local DSL replacement (max 2 retries);

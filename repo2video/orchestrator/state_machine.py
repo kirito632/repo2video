@@ -9,6 +9,7 @@ from typing import Literal
 from repo2video.contracts import (
     STAGE_ORDER,
     FactStore,
+    GateVerificationLedger,
     NarrativeBeatScript,
     RepoManifest,
     StageId,
@@ -30,6 +31,11 @@ from repo2video.stages.s2_explore_facts import run_s2_explore_facts
 from repo2video.stages.s3_plan_script import run_s3_plan_script
 from repo2video.stages.s4_synth_timeline import run_s4_synth_timeline
 from repo2video.stages.s5_compile_dsl import run_s5_compile_dsl
+from repo2video.stages.s6_verify_repair import (
+    GateARunnerProtocol,
+    RemotionPlaywrightGateARunner,
+    run_s6_verify_repair,
+)
 from repo2video.tts import TTSProvider
 
 
@@ -45,6 +51,7 @@ class PipelineExecutionResult:
     beat_script: NarrativeBeatScript | None = None
     timeline: TimelineContract | None = None
     storyboard: StoryboardDSL | None = None
+    gate_ledger: GateVerificationLedger | None = None
     duration_seconds: float = 0.0
 
 
@@ -57,10 +64,12 @@ class OrchestratorStateMachine:
         *,
         llm: LLMClientProtocol,
         tts_provider: TTSProvider,
+        gate_a_runner: GateARunnerProtocol | None = None,
     ) -> None:
         self.workspace = workspace
         self.llm = llm
         self.tts_provider = tts_provider
+        self.gate_a_runner = gate_a_runner or RemotionPlaywrightGateARunner()
 
     def run(
         self,
@@ -87,6 +96,7 @@ class OrchestratorStateMachine:
         script: NarrativeBeatScript | None = None
         timeline: TimelineContract | None = None
         storyboard: StoryboardDSL | None = None
+        gate_ledger: GateVerificationLedger | None = None
         last_completed: StageId = "s1_ingest"
 
         try:
@@ -140,7 +150,7 @@ class OrchestratorStateMachine:
                         assert fact_store is not None
                         assert script is not None
                         assert timeline is not None
-                        storyboard, _ = run_s5_compile_dsl(
+                        storyboard, storyboard_sha = run_s5_compile_dsl(
                             fact_store,
                             fact_sha,
                             script,
@@ -154,8 +164,28 @@ class OrchestratorStateMachine:
                         last_completed = "s5_compile_dsl"
 
                     if target_rank >= STAGE_ORDER.index("s6_verify_repair"):
+                        assert manifest is not None
+                        assert fact_store is not None
+                        assert script is not None
+                        assert timeline is not None
+                        assert storyboard is not None
+                        storyboard, gate_ledger, _ = run_s6_verify_repair(
+                            manifest,
+                            fact_store,
+                            script,
+                            timeline,
+                            storyboard,
+                            storyboard_sha,
+                            self.workspace,
+                            self.llm,
+                            self.gate_a_runner,
+                            trace=trace,
+                        )
+                        last_completed = "s6_verify_repair"
+
+                    if target_rank >= STAGE_ORDER.index("s7_render_bundle"):
                         raise NotImplementedError(
-                            f"Stage {until_stage!r} will be implemented in M3-M4."
+                            f"Stage {until_stage!r} will be implemented in M4."
                         )
 
                     duration = time.monotonic() - started
@@ -177,6 +207,7 @@ class OrchestratorStateMachine:
                         beat_script=script,
                         timeline=timeline,
                         storyboard=storyboard,
+                        gate_ledger=gate_ledger,
                         duration_seconds=duration,
                     )
                 except Exception as exc:
