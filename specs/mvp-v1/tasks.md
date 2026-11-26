@@ -105,10 +105,10 @@
       - Record unified JSON diffs in `GateSceneAttempt.unified_dsl_diff`; if retries exhaust, invoke `degrade_scene_to_safe_archetype`, run final Gate A confirmation, and compute `ThreeAxisQualitySummary` into `06_gate_ledger.json`.
     - Acceptance: Fault-injection unit tests verifying Gate A short-circuiting, Gate B -> Gate A re-verification, unified diff capture, and deterministic fallback (`split_mechanism -> code_spotlight`).
     - _Requirements: R6, R8_
-  - [ ] 4.3 Checkpoint — Pass all 5 offline fault-injection regression cases with zero API keys
+  - [x] 4.3 Checkpoint — Pass all 5 offline fault-injection regression cases with zero API keys
 
 - [ ] 5. Implement Static Auditable Source Evidence Showroom & `S7_RENDER_BUNDLE` (`M4`)
-  - [ ] 5.1 Build `packages/showroom-web` zero-backend React + Vite static audit application
+  - [x] 5.1 Build `packages/showroom-web` zero-backend React + Vite static audit application
     - Files: `packages/showroom-web/package.json`, `packages/showroom-web/vite.config.ts`, `packages/showroom-web/src/App.tsx`, `packages/showroom-web/src/components/SyncedPlayer.tsx`, `FactEvidencePanel.tsx`, `VerbatimCodeModal.tsx`, `GateSelfHealingDrawer.tsx`, `ThreeAxisScorecard.tsx`
     - Details: Load `./render_bundle.json` + `./video.mp4` via relative static paths; highlight active Beat & `VerifiedFact` cards in real time via `resolveActiveAuditContext`; render distinct `[VERIFIED: source_code / benchmark]` vs `[AUTHOR CLAIMED: documentation]` badges + `raw_bytes_sha256` fingerprint + GitHub Permalink; display Gate A/B Contact Sheets, unified DSL diffs, `degraded` notices, and `ThreeAxisQualitySummary`.
     - Acceptance: `vite build` produces self-contained static `dist/` with zero backend calls and clean TypeScript compilation.

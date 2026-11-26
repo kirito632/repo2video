@@ -12,6 +12,11 @@ export interface ActiveAuditContext {
   readonly facts: readonly VerifiedFact[];
 }
 
+export interface ClaimBadgeInfo {
+  readonly label: string;
+  readonly tone: "verified" | "claimed" | "danger" | "neutral";
+}
+
 /**
  * Resolves the active scene, spoken beat, and verified source facts (including `evidence_type`
  * and `claim_status` badges) at any global 30fps playback frame.
@@ -48,6 +53,54 @@ export function resolveActiveAuditContext(
     .filter((item): item is VerifiedFact => item !== undefined);
 
   return { scene, beat, facts };
+}
+
+/**
+ * Normalizes a workspace-relative contact sheet path (e.g. `media/contact_sheets/s01_attempt_0.png`)
+ * into a static showroom-relative URL (`./contact_sheets/s01_attempt_0.png`).
+ */
+export function normalizeContactSheetPath(rawPath: string | null | undefined): string | null {
+  if (!rawPath) {
+    return null;
+  }
+  const normalized = rawPath.replace(/\\/g, "/").replace(/^\.?\//, "");
+  if (normalized.startsWith("media/contact_sheets/")) {
+    return `./contact_sheets/${normalized.slice("media/contact_sheets/".length)}`;
+  }
+  if (normalized.startsWith("contact_sheets/")) {
+    return `./${normalized}`;
+  }
+  const fileName = normalized.split("/").pop();
+  return fileName ? `./contact_sheets/${fileName}` : null;
+}
+
+/**
+ * Formats the distinct epistemic verification badge required by R2/R7.
+ */
+export function formatClaimBadge(fact: VerifiedFact): ClaimBadgeInfo {
+  const evidenceType = fact.evidence.evidence_type;
+  if (fact.claim_status === "verified") {
+    return {
+      label: `[VERIFIED: ${evidenceType}]`,
+      tone: "verified",
+    };
+  }
+  if (fact.claim_status === "author_claimed") {
+    return {
+      label: `[AUTHOR CLAIMED: ${evidenceType}]`,
+      tone: "claimed",
+    };
+  }
+  if (fact.claim_status === "disputed") {
+    return {
+      label: `[DISPUTED: ${evidenceType}]`,
+      tone: "danger",
+    };
+  }
+  return {
+    label: `[PENDING: ${evidenceType}]`,
+    tone: "neutral",
+  };
 }
 
 export { DARK_ENGINEERING_THEME_V1 };
