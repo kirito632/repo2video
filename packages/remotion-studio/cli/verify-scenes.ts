@@ -115,17 +115,17 @@ async function main(): Promise<void> {
         mode: "steady_state" | "motion_sweep";
         saveSheet: boolean;
       }> = [
-        ...plan.steadyStateFrames.map((f, idx) => ({
-          localFrame: f,
-          mode: "steady_state" as const,
-          saveSheet: idx === 0,
-        })),
-        ...plan.motionSweepFrames.map((f) => ({
-          localFrame: f,
-          mode: "motion_sweep" as const,
-          saveSheet: false,
-        })),
-      ];
+          ...plan.steadyStateFrames.map((f, idx) => ({
+            localFrame: f,
+            mode: "steady_state" as const,
+            saveSheet: idx === 0,
+          })),
+          ...plan.motionSweepFrames.map((f) => ({
+            localFrame: f,
+            mode: "motion_sweep" as const,
+            saveSheet: false,
+          })),
+        ];
 
       if (inspectFrames.length === 0) {
         inspectFrames.push({ localFrame: firstSteadyLocal, mode: "steady_state", saveSheet: true });

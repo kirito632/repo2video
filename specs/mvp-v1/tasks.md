@@ -107,7 +107,7 @@
     - _Requirements: R6, R8_
   - [x] 4.3 Checkpoint — Pass all 5 offline fault-injection regression cases with zero API keys
 
-- [ ] 5. Implement Static Auditable Source Evidence Showroom & `S7_RENDER_BUNDLE` (`M4`)
+- [x] 5. Implement Static Auditable Source Evidence Showroom & `S7_RENDER_BUNDLE` (`M4`)
   - [x] 5.1 Build `packages/showroom-web` zero-backend React + Vite static audit application
     - Files: `packages/showroom-web/package.json`, `packages/showroom-web/vite.config.ts`, `packages/showroom-web/src/App.tsx`, `packages/showroom-web/src/components/SyncedPlayer.tsx`, `FactEvidencePanel.tsx`, `VerbatimCodeModal.tsx`, `GateSelfHealingDrawer.tsx`, `ThreeAxisScorecard.tsx`
     - Details: Load `./render_bundle.json` + `./video.mp4` via relative static paths; highlight active Beat & `VerifiedFact` cards in real time via `resolveActiveAuditContext`; render distinct `[VERIFIED: source_code / benchmark]` vs `[AUTHOR CLAIMED: documentation]` badges + `raw_bytes_sha256` fingerprint + GitHub Permalink; display Gate A/B Contact Sheets, unified DSL diffs, `degraded` notices, and `ThreeAxisQualitySummary`.
@@ -118,7 +118,7 @@
     - Details: Assemble `07_render_bundle.json`, invoke `remotion-studio render-mp4` (muxed with `master_audio.wav`), copy static `showroom-web` build + `render_bundle.json` + `video.mp4` + `contact_sheets/*.png` into `runs/<run_id>/dist/showroom/`.
     - Acceptance: Single command `repo2video build <repo>` produces playable `dist/video.mp4` and standalone `dist/showroom/index.html`.
     - _Requirements: R1, R3, R4, R7_
-  - [ ] 5.3 Checkpoint — End-to-end build on local `D:\works\DM-Code-Agent` and inspect generated video + static showroom
+  - [x] 5.3 Checkpoint — End-to-end build on local `D:\works\DM-Code-Agent` and inspect generated video + static showroom
 
 - [ ] 6. Build Three-Axis Quality Eval Suite, Real-Repo Benchmarks & Portfolio Polish (`M5`)
   - [ ] 6.1 Implement Track 1 zero-API-key deterministic fault-injection eval CLI (`repo2video eval --offline`)

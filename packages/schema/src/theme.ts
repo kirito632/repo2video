@@ -57,8 +57,8 @@ export const DARK_ENGINEERING_THEME_V1 = {
       microBadge: 16,
     },
     lineHeight: {
-      tight: 1.18,
-      heading: 1.28,
+      tight: 1.35,
+      heading: 1.4,
       body: 1.52,
       code: 1.58,
     },

@@ -12,6 +12,22 @@ from repo2video.infra.process_control import run_managed_command
 from repo2video.tts.base import TTSProviderKind
 
 
+def _resolve_ffmpeg_bin() -> str | None:
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    pnpm_dir = repo_root / "node_modules" / ".pnpm"
+    if pnpm_dir.exists():
+        for name in ("ffmpeg.exe", "ffmpeg"):
+            for candidate in pnpm_dir.glob(
+                f"@remotion+compositor-*/node_modules/@remotion/compositor-*/{name}"
+            ):
+                if candidate.is_file():
+                    return str(candidate)
+    return None
+
+
 class EdgeTTSProvider:
     """使用 `edge-tts` 生成自然语音并规范化为 24kHz PCM WAV。"""
 
@@ -37,10 +53,11 @@ class EdgeTTSProvider:
     def synthesize_wav(self, text: str, dest_wav_path: Path) -> None:
         import edge_tts
 
-        ffmpeg_bin = shutil.which("ffmpeg")
+        ffmpeg_bin = _resolve_ffmpeg_bin()
         if not ffmpeg_bin:
             raise RuntimeError(
-                "EdgeTTSProvider requires `ffmpeg` on PATH to decode MP3 into 24kHz PCM WAV."
+                "EdgeTTSProvider requires `ffmpeg` on PATH (or bundled with Remotion compositor) "
+                "to decode MP3 into 24kHz PCM WAV."
             )
 
         dest_wav_path.parent.mkdir(parents=True, exist_ok=True)
