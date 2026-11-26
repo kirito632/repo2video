@@ -1,0 +1,911 @@
+{
+  "$defs": {
+    "CodeFocusStep": {
+      "additionalProperties": false,
+      "properties": {
+        "beat_id": {
+          "pattern": "^s\\d{2}_b\\d{2}$",
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "focus_start_line": {
+          "minimum": 1,
+          "title": "Focus Start Line",
+          "type": "integer"
+        },
+        "focus_end_line": {
+          "minimum": 1,
+          "title": "Focus End Line",
+          "type": "integer"
+        },
+        "callout": {
+          "maxLength": 72,
+          "minLength": 4,
+          "title": "Callout",
+          "type": "string"
+        }
+      },
+      "required": [
+        "beat_id",
+        "focus_start_line",
+        "focus_end_line",
+        "callout"
+      ],
+      "title": "CodeFocusStep",
+      "type": "object"
+    },
+    "CodeSpotlightSceneSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "scene_id": {
+          "pattern": "^s\\d{2}$",
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "archetype": {
+          "const": "code_spotlight",
+          "default": "code_spotlight",
+          "title": "Archetype",
+          "type": "string"
+        },
+        "heading": {
+          "maxLength": 48,
+          "minLength": 2,
+          "title": "Heading",
+          "type": "string"
+        },
+        "primary_fact_id": {
+          "pattern": "^fact_[a-z0-9_]{2,32}$",
+          "title": "Primary Fact Id",
+          "type": "string"
+        },
+        "fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "title": "Fact Ids",
+          "type": "array"
+        },
+        "represented_entities": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Represented Entities",
+          "type": "array"
+        },
+        "focus_steps": {
+          "items": {
+            "$ref": "#/$defs/CodeFocusStep"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "title": "Focus Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene_id",
+        "heading",
+        "primary_fact_id",
+        "fact_ids",
+        "focus_steps"
+      ],
+      "title": "CodeSpotlightSceneSpec",
+      "type": "object"
+    },
+    "DiagramBeatAction": {
+      "additionalProperties": false,
+      "description": "绑定到 beat_id 的图元动效切换。",
+      "properties": {
+        "beat_id": {
+          "pattern": "^s\\d{2}_b\\d{2}$",
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "target_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Target Ids",
+          "type": "array"
+        },
+        "effect": {
+          "enum": [
+            "appear",
+            "highlight",
+            "pulse",
+            "move_token",
+            "dim"
+          ],
+          "title": "Effect",
+          "type": "string"
+        }
+      },
+      "required": [
+        "beat_id",
+        "target_ids",
+        "effect"
+      ],
+      "title": "DiagramBeatAction",
+      "type": "object"
+    },
+    "DiagramEdge": {
+      "additionalProperties": false,
+      "description": "图元间连接边（支持标注循环回边 `is_cycle_back_edge` 供前端走弧线通道）。",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]{1,30}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "from_id": {
+          "title": "From Id",
+          "type": "string"
+        },
+        "to_id": {
+          "title": "To Id",
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "maxLength": 24,
+          "title": "Label",
+          "type": "string"
+        },
+        "is_cycle_back_edge": {
+          "default": false,
+          "title": "Is Cycle Back Edge",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "from_id",
+        "to_id"
+      ],
+      "title": "DiagramEdge",
+      "type": "object"
+    },
+    "DiagramPrimitive": {
+      "additionalProperties": false,
+      "description": "第二层受控图元原语。",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]{1,30}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "service_node",
+            "queue_track",
+            "stack_frames",
+            "data_packet",
+            "highlight_region"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 32,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "sublabel": {
+          "default": "",
+          "maxLength": 48,
+          "title": "Sublabel",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Items",
+          "type": "array"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "当外层容器为 `TreeLayoutSpec` 时指定父节点 ID（根节点为 None）。",
+          "title": "Parent Id"
+        },
+        "grid_box": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GridBox"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "仅当外层容器为 `GridLayoutSpec` 时必填；`flow`/`tree` 容器严禁手填像素坐标。"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "label"
+      ],
+      "title": "DiagramPrimitive",
+      "type": "object"
+    },
+    "DiagramSlot": {
+      "additionalProperties": false,
+      "description": "两层受控机制可视化插槽（容器层 + 图元层）。",
+      "properties": {
+        "container": {
+          "discriminator": {
+            "mapping": {
+              "flow": "#/$defs/FlowLayoutSpec",
+              "grid": "#/$defs/GridLayoutSpec",
+              "tree": "#/$defs/TreeLayoutSpec"
+            },
+            "propertyName": "layout"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FlowLayoutSpec"
+            },
+            {
+              "$ref": "#/$defs/TreeLayoutSpec"
+            },
+            {
+              "$ref": "#/$defs/GridLayoutSpec"
+            }
+          ],
+          "title": "Container"
+        },
+        "primitives": {
+          "items": {
+            "$ref": "#/$defs/DiagramPrimitive"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Primitives",
+          "type": "array"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/DiagramEdge"
+          },
+          "maxItems": 12,
+          "title": "Edges",
+          "type": "array"
+        },
+        "beat_actions": {
+          "items": {
+            "$ref": "#/$defs/DiagramBeatAction"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Beat Actions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "container",
+        "primitives",
+        "beat_actions"
+      ],
+      "title": "DiagramSlot",
+      "type": "object"
+    },
+    "FlowLayoutSpec": {
+      "additionalProperties": false,
+      "description": "第一层容器 A：水平或垂直有向流/状态环，由前端分层布局引擎自动计算坐标与连线。",
+      "properties": {
+        "layout": {
+          "const": "flow",
+          "default": "flow",
+          "title": "Layout",
+          "type": "string"
+        },
+        "direction": {
+          "default": "LR",
+          "enum": [
+            "LR",
+            "TB"
+          ],
+          "title": "Direction",
+          "type": "string"
+        }
+      },
+      "title": "FlowLayoutSpec",
+      "type": "object"
+    },
+    "GridBox": {
+      "additionalProperties": false,
+      "description": "仅当容器选择 `GridLayout` 时使用的 12×8 逻辑网格区域。",
+      "properties": {
+        "col": {
+          "maximum": 12,
+          "minimum": 1,
+          "title": "Col",
+          "type": "integer"
+        },
+        "row": {
+          "maximum": 8,
+          "minimum": 1,
+          "title": "Row",
+          "type": "integer"
+        },
+        "col_span": {
+          "maximum": 6,
+          "minimum": 1,
+          "title": "Col Span",
+          "type": "integer"
+        },
+        "row_span": {
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Row Span",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "col",
+        "row",
+        "col_span",
+        "row_span"
+      ],
+      "title": "GridBox",
+      "type": "object"
+    },
+    "GridLayoutSpec": {
+      "additionalProperties": false,
+      "description": "第一层容器 C：12×8 归一化卡片网格（带二维静态碰撞前置过滤）。",
+      "properties": {
+        "layout": {
+          "const": "grid",
+          "default": "grid",
+          "title": "Layout",
+          "type": "string"
+        },
+        "cols": {
+          "const": 12,
+          "default": 12,
+          "title": "Cols",
+          "type": "integer"
+        },
+        "rows": {
+          "const": 8,
+          "default": 8,
+          "title": "Rows",
+          "type": "integer"
+        }
+      },
+      "title": "GridLayoutSpec",
+      "type": "object"
+    },
+    "HeroBadge": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "maxLength": 28,
+          "minLength": 2,
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "maxLength": 28,
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "title": "HeroBadge",
+      "type": "object"
+    },
+    "HeroHookSceneSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "scene_id": {
+          "pattern": "^s\\d{2}$",
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "archetype": {
+          "const": "hero_hook",
+          "default": "hero_hook",
+          "title": "Archetype",
+          "type": "string"
+        },
+        "repo_title": {
+          "maxLength": 48,
+          "minLength": 1,
+          "title": "Repo Title",
+          "type": "string"
+        },
+        "tagline": {
+          "maxLength": 84,
+          "minLength": 6,
+          "title": "Tagline",
+          "type": "string"
+        },
+        "pain_points": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Pain Points",
+          "type": "array"
+        },
+        "badges": {
+          "items": {
+            "$ref": "#/$defs/HeroBadge"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "title": "Badges",
+          "type": "array"
+        },
+        "fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fact Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene_id",
+        "repo_title",
+        "tagline",
+        "pain_points",
+        "badges"
+      ],
+      "title": "HeroHookSceneSpec",
+      "type": "object"
+    },
+    "OutroSummarySceneSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "scene_id": {
+          "pattern": "^s\\d{2}$",
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "archetype": {
+          "const": "outro_summary",
+          "default": "outro_summary",
+          "title": "Archetype",
+          "type": "string"
+        },
+        "heading": {
+          "maxLength": 48,
+          "minLength": 2,
+          "title": "Heading",
+          "type": "string"
+        },
+        "takeaways": {
+          "items": {
+            "$ref": "#/$defs/SummaryTakeaway"
+          },
+          "maxItems": 4,
+          "minItems": 2,
+          "title": "Takeaways",
+          "type": "array"
+        },
+        "commit_sha": {
+          "maxLength": 64,
+          "minLength": 7,
+          "title": "Commit Sha",
+          "type": "string"
+        },
+        "verified_fact_count": {
+          "minimum": 1,
+          "title": "Verified Fact Count",
+          "type": "integer"
+        },
+        "fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fact Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene_id",
+        "heading",
+        "takeaways",
+        "commit_sha",
+        "verified_fact_count"
+      ],
+      "title": "OutroSummarySceneSpec",
+      "type": "object"
+    },
+    "SplitMechanismSceneSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "scene_id": {
+          "pattern": "^s\\d{2}$",
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "archetype": {
+          "const": "split_mechanism",
+          "default": "split_mechanism",
+          "title": "Archetype",
+          "type": "string"
+        },
+        "heading": {
+          "maxLength": 48,
+          "minLength": 2,
+          "title": "Heading",
+          "type": "string"
+        },
+        "primary_fact_id": {
+          "pattern": "^fact_[a-z0-9_]{2,32}$",
+          "title": "Primary Fact Id",
+          "type": "string"
+        },
+        "fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Fact Ids",
+          "type": "array"
+        },
+        "represented_entities": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Represented Entities",
+          "type": "array"
+        },
+        "focus_steps": {
+          "items": {
+            "$ref": "#/$defs/CodeFocusStep"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "title": "Focus Steps",
+          "type": "array"
+        },
+        "diagram_slot": {
+          "$ref": "#/$defs/DiagramSlot"
+        }
+      },
+      "required": [
+        "scene_id",
+        "heading",
+        "primary_fact_id",
+        "fact_ids",
+        "focus_steps",
+        "diagram_slot"
+      ],
+      "title": "SplitMechanismSceneSpec",
+      "type": "object"
+    },
+    "SummaryTakeaway": {
+      "additionalProperties": false,
+      "properties": {
+        "beat_id": {
+          "pattern": "^s\\d{2}_b\\d{2}$",
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 36,
+          "minLength": 2,
+          "title": "Title",
+          "type": "string"
+        },
+        "detail": {
+          "maxLength": 76,
+          "minLength": 4,
+          "title": "Detail",
+          "type": "string"
+        },
+        "fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Fact Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "beat_id",
+        "title",
+        "detail"
+      ],
+      "title": "SummaryTakeaway",
+      "type": "object"
+    },
+    "TopologyBeatHighlight": {
+      "additionalProperties": false,
+      "properties": {
+        "beat_id": {
+          "pattern": "^s\\d{2}_b\\d{2}$",
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "active_node_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "title": "Active Node Ids",
+          "type": "array"
+        },
+        "pulse_edge_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4,
+          "title": "Pulse Edge Ids",
+          "type": "array"
+        },
+        "caption_note": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Caption Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "beat_id",
+        "active_node_ids"
+      ],
+      "title": "TopologyBeatHighlight",
+      "type": "object"
+    },
+    "TopologyEdge": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]{1,30}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "from_id": {
+          "title": "From Id",
+          "type": "string"
+        },
+        "to_id": {
+          "title": "To Id",
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "maxLength": 24,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "from_id",
+        "to_id"
+      ],
+      "title": "TopologyEdge",
+      "type": "object"
+    },
+    "TopologyFlowSceneSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "scene_id": {
+          "pattern": "^s\\d{2}$",
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "archetype": {
+          "const": "topology_flow",
+          "default": "topology_flow",
+          "title": "Archetype",
+          "type": "string"
+        },
+        "heading": {
+          "maxLength": 48,
+          "minLength": 2,
+          "title": "Heading",
+          "type": "string"
+        },
+        "fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Fact Ids",
+          "type": "array"
+        },
+        "represented_entities": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Represented Entities",
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/TopologyNode"
+          },
+          "maxItems": 7,
+          "minItems": 3,
+          "title": "Nodes",
+          "type": "array"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/TopologyEdge"
+          },
+          "maxItems": 10,
+          "minItems": 2,
+          "title": "Edges",
+          "type": "array"
+        },
+        "beat_highlights": {
+          "items": {
+            "$ref": "#/$defs/TopologyBeatHighlight"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Beat Highlights",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene_id",
+        "heading",
+        "fact_ids",
+        "nodes",
+        "edges",
+        "beat_highlights"
+      ],
+      "title": "TopologyFlowSceneSpec",
+      "type": "object"
+    },
+    "TopologyNode": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]{1,30}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 28,
+          "minLength": 2,
+          "title": "Label",
+          "type": "string"
+        },
+        "subtitle": {
+          "default": "",
+          "maxLength": 40,
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "layer": {
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Layer",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "layer"
+      ],
+      "title": "TopologyNode",
+      "type": "object"
+    },
+    "TreeLayoutSpec": {
+      "additionalProperties": false,
+      "description": "第一层容器 B：父子层级树（适用于 Windows 进程作业树、AST、调用层级）。",
+      "properties": {
+        "layout": {
+          "const": "tree",
+          "default": "tree",
+          "title": "Layout",
+          "type": "string"
+        },
+        "orientation": {
+          "default": "TB",
+          "enum": [
+            "TB",
+            "LR"
+          ],
+          "title": "Orientation",
+          "type": "string"
+        },
+        "root_id": {
+          "pattern": "^[a-z][a-z0-9_]{1,30}$",
+          "title": "Root Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "root_id"
+      ],
+      "title": "TreeLayoutSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "全片视觉分镜强约束 DSL。",
+  "properties": {
+    "version": {
+      "const": "1.1",
+      "default": "1.1",
+      "title": "Version",
+      "type": "string"
+    },
+    "theme": {
+      "const": "dark_engineering_v1",
+      "default": "dark_engineering_v1",
+      "title": "Theme",
+      "type": "string"
+    },
+    "scenes": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "code_spotlight": "#/$defs/CodeSpotlightSceneSpec",
+            "hero_hook": "#/$defs/HeroHookSceneSpec",
+            "outro_summary": "#/$defs/OutroSummarySceneSpec",
+            "split_mechanism": "#/$defs/SplitMechanismSceneSpec",
+            "topology_flow": "#/$defs/TopologyFlowSceneSpec"
+          },
+          "propertyName": "archetype"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/HeroHookSceneSpec"
+          },
+          {
+            "$ref": "#/$defs/TopologyFlowSceneSpec"
+          },
+          {
+            "$ref": "#/$defs/CodeSpotlightSceneSpec"
+          },
+          {
+            "$ref": "#/$defs/SplitMechanismSceneSpec"
+          },
+          {
+            "$ref": "#/$defs/OutroSummarySceneSpec"
+          }
+        ]
+      },
+      "maxItems": 7,
+      "minItems": 5,
+      "title": "Scenes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "scenes"
+  ],
+  "title": "StoryboardDSL",
+  "type": "object"
+}

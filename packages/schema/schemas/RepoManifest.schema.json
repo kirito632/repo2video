@@ -1,0 +1,87 @@
+{
+  "additionalProperties": false,
+  "description": "输入仓库经过克隆/快照与静态扫描后的不可变基础清单。",
+  "properties": {
+    "repo_name": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Repo Name",
+      "type": "string"
+    },
+    "origin_kind": {
+      "enum": [
+        "local_path",
+        "github_url"
+      ],
+      "title": "Origin Kind",
+      "type": "string"
+    },
+    "source_url_or_path": {
+      "minLength": 1,
+      "title": "Source Url Or Path",
+      "type": "string"
+    },
+    "locked_workspace_path": {
+      "minLength": 1,
+      "title": "Locked Workspace Path",
+      "type": "string"
+    },
+    "commit_sha": {
+      "description": "Git commit SHA（本地未初始化 git 仓则为确定性目录树内容指纹）。",
+      "maxLength": 64,
+      "minLength": 7,
+      "title": "Commit Sha",
+      "type": "string"
+    },
+    "github_repo_slug": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "若来自 GitHub，记录 `owner/repo` 以便生成精确到行号的 Permalink。",
+      "title": "Github Repo Slug"
+    },
+    "scanned_file_count": {
+      "minimum": 1,
+      "title": "Scanned File Count",
+      "type": "integer"
+    },
+    "languages_by_file_count": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Languages By File Count",
+      "type": "object"
+    },
+    "top_directories": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Top Directories",
+      "type": "object"
+    },
+    "entry_candidates": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Entry Candidates",
+      "type": "array"
+    }
+  },
+  "required": [
+    "repo_name",
+    "origin_kind",
+    "source_url_or_path",
+    "locked_workspace_path",
+    "commit_sha",
+    "scanned_file_count"
+  ],
+  "title": "RepoManifest",
+  "type": "object"
+}

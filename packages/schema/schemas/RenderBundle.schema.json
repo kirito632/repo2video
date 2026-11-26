@@ -1,0 +1,1947 @@
+{
+  "$defs": {
+    "AudioMixSpec": {
+      "additionalProperties": false,
+      "description": "BGM 自动闪避（Ducking）与节拍轻音效混音配置。",
+      "properties": {
+        "bgm_track_id": {
+          "default": "ambient_tech_dark_01",
+          "title": "Bgm Track Id",
+          "type": "string"
+        },
+        "bgm_base_volume": {
+          "default": 0.14,
+          "maximum": 0.5,
+          "minimum": 0.0,
+          "title": "Bgm Base Volume",
+          "type": "number"
+        },
+        "bgm_ducked_volume": {
+          "default": 0.05,
+          "maximum": 0.3,
+          "minimum": 0.0,
+          "title": "Bgm Ducked Volume",
+          "type": "number"
+        },
+        "enable_beat_sfx": {
+          "default": true,
+          "title": "Enable Beat Sfx",
+          "type": "boolean"
+        }
+      },
+      "title": "AudioMixSpec",
+      "type": "object"
+    },
+    "AudioSegmentMeta": {
+      "additionalProperties": false,
+      "description": "单句 TTS 产物的完整可复现与缓存失效元数据。",
+      "properties": {
+        "beat_id": {
+          "pattern": "^s\\d{2}_b\\d{2}$",
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "provider": {
+          "enum": [
+            "mock",
+            "edge",
+            "commercial"
+          ],
+          "title": "Provider",
+          "type": "string"
+        },
+        "model_version": {
+          "minLength": 1,
+          "title": "Model Version",
+          "type": "string"
+        },
+        "voice": {
+          "minLength": 1,
+          "title": "Voice",
+          "type": "string"
+        },
+        "speed": {
+          "default": 1.0,
+          "exclusiveMinimum": 0.25,
+          "maximum": 3.0,
+          "title": "Speed",
+          "type": "number"
+        },
+        "normalizer_version": {
+          "default": "1.0",
+          "minLength": 1,
+          "title": "Normalizer Version",
+          "type": "string"
+        },
+        "spoken_text_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Spoken Text Sha256",
+          "type": "string"
+        },
+        "audio_rel_path": {
+          "minLength": 1,
+          "title": "Audio Rel Path",
+          "type": "string"
+        },
+        "audio_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Audio Sha256",
+          "type": "string"
+        },
+        "sample_rate": {
+          "maximum": 96000,
+          "minimum": 8000,
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "duration_samples": {
+          "minimum": 800,
+          "title": "Duration Samples",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "beat_id",
+        "provider",
+        "model_version",
+        "voice",
+        "spoken_text_sha256",
+        "audio_rel_path",
+        "audio_sha256",
+        "sample_rate",
+        "duration_samples"
+      ],
+      "title": "AudioSegmentMeta",
+      "type": "object"
+    },
+    "BeatTiming": {
+      "additionalProperties": false,
+      "description": "单个 Beat 在绝对音频采样轴与 30fps 视频整数帧轴上的双轨精确映射。",
+      "properties": {
+        "beat_id": {
+          "pattern": "^s\\d{2}_b\\d{2}$",
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "audio_rel_path": {
+          "minLength": 1,
+          "title": "Audio Rel Path",
+          "type": "string"
+        },
+        "sample_rate": {
+          "minimum": 8000,
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "audio_start_sample": {
+          "minimum": 0,
+          "title": "Audio Start Sample",
+          "type": "integer"
+        },
+        "audio_end_sample": {
+          "exclusiveMinimum": 0,
+          "title": "Audio End Sample",
+          "type": "integer"
+        },
+        "visual_start_frame": {
+          "minimum": 0,
+          "title": "Visual Start Frame",
+          "type": "integer"
+        },
+        "visual_end_frame": {
+          "exclusiveMinimum": 0,
+          "title": "Visual End Frame",
+          "type": "integer"
+        },
+        "local_start_frame": {
+          "minimum": 0,
+          "title": "Local Start Frame",
+          "type": "integer"
+        },
+        "local_end_frame": {
+          "exclusiveMinimum": 0,
+          "title": "Local End Frame",
+          "type": "integer"
+        },
+        "sync_quantization_ms": {
+          "description": "视觉起始帧相对真实音频起始采样的离散化偏差毫秒数（有界于 [-16.7, +16.7] ms）。",
+          "title": "Sync Quantization Ms",
+          "type": "number"
+        },
+        "display_text": {
+          "title": "Display Text",
+          "type": "string"
+        },
+        "emphasis_tokens": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Emphasis Tokens",
+          "type": "array"
+        },
+        "fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fact Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "beat_id",
+        "audio_rel_path",
+        "sample_rate",
+        "audio_start_sample",
+        "audio_end_sample",
+        "visual_start_frame",
+        "visual_end_frame",
+        "local_start_frame",
+        "local_end_frame",
+        "sync_quantization_ms",
+        "display_text"
+      ],
+      "title": "BeatTiming",
+      "type": "object"
+    },
+    "BoundingBox": {
+      "additionalProperties": false,
+      "description": "1920x1080 视口坐标系下的实际渲染外接矩形。",
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "width": {
+          "title": "Width",
+          "type": "number"
+        },
+        "height": {
+          "title": "Height",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "title": "BoundingBox",
+      "type": "object"
+    },
+    "CodeFocusStep": {
+      "additionalProperties": false,
+      "properties": {
+        "beat_id": {
+          "pattern": "^s\\d{2}_b\\d{2}$",
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "focus_start_line": {
+          "minimum": 1,
+          "title": "Focus Start Line",
+          "type": "integer"
+        },
+        "focus_end_line": {
+          "minimum": 1,
+          "title": "Focus End Line",
+          "type": "integer"
+        },
+        "callout": {
+          "maxLength": 72,
+          "minLength": 4,
+          "title": "Callout",
+          "type": "string"
+        }
+      },
+      "required": [
+        "beat_id",
+        "focus_start_line",
+        "focus_end_line",
+        "callout"
+      ],
+      "title": "CodeFocusStep",
+      "type": "object"
+    },
+    "CodeSpotlightSceneSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "scene_id": {
+          "pattern": "^s\\d{2}$",
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "archetype": {
+          "const": "code_spotlight",
+          "default": "code_spotlight",
+          "title": "Archetype",
+          "type": "string"
+        },
+        "heading": {
+          "maxLength": 48,
+          "minLength": 2,
+          "title": "Heading",
+          "type": "string"
+        },
+        "primary_fact_id": {
+          "pattern": "^fact_[a-z0-9_]{2,32}$",
+          "title": "Primary Fact Id",
+          "type": "string"
+        },
+        "fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "title": "Fact Ids",
+          "type": "array"
+        },
+        "represented_entities": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Represented Entities",
+          "type": "array"
+        },
+        "focus_steps": {
+          "items": {
+            "$ref": "#/$defs/CodeFocusStep"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "title": "Focus Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene_id",
+        "heading",
+        "primary_fact_id",
+        "fact_ids",
+        "focus_steps"
+      ],
+      "title": "CodeSpotlightSceneSpec",
+      "type": "object"
+    },
+    "DiagramBeatAction": {
+      "additionalProperties": false,
+      "description": "绑定到 beat_id 的图元动效切换。",
+      "properties": {
+        "beat_id": {
+          "pattern": "^s\\d{2}_b\\d{2}$",
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "target_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Target Ids",
+          "type": "array"
+        },
+        "effect": {
+          "enum": [
+            "appear",
+            "highlight",
+            "pulse",
+            "move_token",
+            "dim"
+          ],
+          "title": "Effect",
+          "type": "string"
+        }
+      },
+      "required": [
+        "beat_id",
+        "target_ids",
+        "effect"
+      ],
+      "title": "DiagramBeatAction",
+      "type": "object"
+    },
+    "DiagramEdge": {
+      "additionalProperties": false,
+      "description": "图元间连接边（支持标注循环回边 `is_cycle_back_edge` 供前端走弧线通道）。",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]{1,30}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "from_id": {
+          "title": "From Id",
+          "type": "string"
+        },
+        "to_id": {
+          "title": "To Id",
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "maxLength": 24,
+          "title": "Label",
+          "type": "string"
+        },
+        "is_cycle_back_edge": {
+          "default": false,
+          "title": "Is Cycle Back Edge",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "from_id",
+        "to_id"
+      ],
+      "title": "DiagramEdge",
+      "type": "object"
+    },
+    "DiagramPrimitive": {
+      "additionalProperties": false,
+      "description": "第二层受控图元原语。",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]{1,30}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "service_node",
+            "queue_track",
+            "stack_frames",
+            "data_packet",
+            "highlight_region"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 32,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "sublabel": {
+          "default": "",
+          "maxLength": 48,
+          "title": "Sublabel",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Items",
+          "type": "array"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "当外层容器为 `TreeLayoutSpec` 时指定父节点 ID（根节点为 None）。",
+          "title": "Parent Id"
+        },
+        "grid_box": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GridBox"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "仅当外层容器为 `GridLayoutSpec` 时必填；`flow`/`tree` 容器严禁手填像素坐标。"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "label"
+      ],
+      "title": "DiagramPrimitive",
+      "type": "object"
+    },
+    "DiagramSlot": {
+      "additionalProperties": false,
+      "description": "两层受控机制可视化插槽（容器层 + 图元层）。",
+      "properties": {
+        "container": {
+          "discriminator": {
+            "mapping": {
+              "flow": "#/$defs/FlowLayoutSpec",
+              "grid": "#/$defs/GridLayoutSpec",
+              "tree": "#/$defs/TreeLayoutSpec"
+            },
+            "propertyName": "layout"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FlowLayoutSpec"
+            },
+            {
+              "$ref": "#/$defs/TreeLayoutSpec"
+            },
+            {
+              "$ref": "#/$defs/GridLayoutSpec"
+            }
+          ],
+          "title": "Container"
+        },
+        "primitives": {
+          "items": {
+            "$ref": "#/$defs/DiagramPrimitive"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Primitives",
+          "type": "array"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/DiagramEdge"
+          },
+          "maxItems": 12,
+          "title": "Edges",
+          "type": "array"
+        },
+        "beat_actions": {
+          "items": {
+            "$ref": "#/$defs/DiagramBeatAction"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Beat Actions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "container",
+        "primitives",
+        "beat_actions"
+      ],
+      "title": "DiagramSlot",
+      "type": "object"
+    },
+    "FactStore": {
+      "additionalProperties": false,
+      "description": "全片唯一合法的技术事实与源码证据仓库。",
+      "properties": {
+        "repo_name": {
+          "minLength": 1,
+          "title": "Repo Name",
+          "type": "string"
+        },
+        "repo_one_liner": {
+          "maxLength": 160,
+          "minLength": 10,
+          "title": "Repo One Liner",
+          "type": "string"
+        },
+        "commit_sha": {
+          "maxLength": 64,
+          "minLength": 7,
+          "title": "Commit Sha",
+          "type": "string"
+        },
+        "facts": {
+          "items": {
+            "$ref": "#/$defs/VerifiedFact"
+          },
+          "maxItems": 25,
+          "minItems": 4,
+          "title": "Facts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "repo_name",
+        "repo_one_liner",
+        "commit_sha",
+        "facts"
+      ],
+      "title": "FactStore",
+      "type": "object"
+    },
+    "FlowLayoutSpec": {
+      "additionalProperties": false,
+      "description": "第一层容器 A：水平或垂直有向流/状态环，由前端分层布局引擎自动计算坐标与连线。",
+      "properties": {
+        "layout": {
+          "const": "flow",
+          "default": "flow",
+          "title": "Layout",
+          "type": "string"
+        },
+        "direction": {
+          "default": "LR",
+          "enum": [
+            "LR",
+            "TB"
+          ],
+          "title": "Direction",
+          "type": "string"
+        }
+      },
+      "title": "FlowLayoutSpec",
+      "type": "object"
+    },
+    "GateDiagnostic": {
+      "additionalProperties": false,
+      "description": "单条确定性几何/运动违规或 VLM 视觉/语义对齐诊断。",
+      "properties": {
+        "kind": {
+          "enum": [
+            "safe_zone_breach",
+            "text_overflow",
+            "sibling_overlap",
+            "motion_viewport_clip",
+            "runtime_error",
+            "blank_frame",
+            "vlm_visual_crowding",
+            "vlm_contrast_issue",
+            "narrative_semantic_mismatch"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "sampling_mode": {
+          "default": "steady_state",
+          "enum": [
+            "steady_state",
+            "motion_sweep",
+            "vlm_review"
+          ],
+          "title": "Sampling Mode",
+          "type": "string"
+        },
+        "audit_group": {
+          "anyOf": [
+            {
+              "enum": [
+                "background",
+                "decorative",
+                "content_card",
+                "code_block",
+                "diagram_node",
+                "connector",
+                "caption"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Audit Group"
+        },
+        "frame": {
+          "minimum": 0,
+          "title": "Frame",
+          "type": "integer"
+        },
+        "beat_id": {
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "selector_or_id": {
+          "title": "Selector Or Id",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 300,
+          "minLength": 2,
+          "title": "Message",
+          "type": "string"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoundingBox"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "kind",
+        "frame",
+        "beat_id",
+        "selector_or_id",
+        "message"
+      ],
+      "title": "GateDiagnostic",
+      "type": "object"
+    },
+    "GateSceneAttempt": {
+      "additionalProperties": false,
+      "description": "单镜在一次 Gate A 或 Gate B 检验中的完整快照与前后 DSL Diff。",
+      "properties": {
+        "attempt_index": {
+          "minimum": 0,
+          "title": "Attempt Index",
+          "type": "integer"
+        },
+        "gate": {
+          "enum": [
+            "gate_a",
+            "gate_b"
+          ],
+          "title": "Gate",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "visual_quality_score": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visual Quality Score"
+        },
+        "narrative_alignment_score": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Narrative Alignment Score"
+        },
+        "contact_sheet_rel_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Contact Sheet Rel Path"
+        },
+        "diagnostics": {
+          "items": {
+            "$ref": "#/$defs/GateDiagnostic"
+          },
+          "title": "Diagnostics",
+          "type": "array"
+        },
+        "patch_summary": {
+          "default": "",
+          "title": "Patch Summary",
+          "type": "string"
+        },
+        "unified_dsl_diff": {
+          "default": "",
+          "title": "Unified Dsl Diff",
+          "type": "string"
+        },
+        "before_dsl_sha256": {
+          "default": "",
+          "title": "Before Dsl Sha256",
+          "type": "string"
+        },
+        "after_dsl_sha256": {
+          "default": "",
+          "title": "After Dsl Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "attempt_index",
+        "gate",
+        "passed"
+      ],
+      "title": "GateSceneAttempt",
+      "type": "object"
+    },
+    "GateVerificationLedger": {
+      "additionalProperties": false,
+      "description": "写入 `06_gate_ledger.json` 并同步嵌入静态可审计展厅的验证与三维质量总账本。",
+      "properties": {
+        "all_passed_or_degraded": {
+          "title": "All Passed Or Degraded",
+          "type": "boolean"
+        },
+        "total_gate_a_runs": {
+          "minimum": 0,
+          "title": "Total Gate A Runs",
+          "type": "integer"
+        },
+        "total_gate_b_runs": {
+          "minimum": 0,
+          "title": "Total Gate B Runs",
+          "type": "integer"
+        },
+        "degraded_scene_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Degraded Scene Ids",
+          "type": "array"
+        },
+        "quality_summary": {
+          "$ref": "#/$defs/ThreeAxisQualitySummary"
+        },
+        "scenes": {
+          "items": {
+            "$ref": "#/$defs/SceneVerificationRecord"
+          },
+          "title": "Scenes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "all_passed_or_degraded",
+        "total_gate_a_runs",
+        "total_gate_b_runs",
+        "quality_summary"
+      ],
+      "title": "GateVerificationLedger",
+      "type": "object"
+    },
+    "GridBox": {
+      "additionalProperties": false,
+      "description": "仅当容器选择 `GridLayout` 时使用的 12×8 逻辑网格区域。",
+      "properties": {
+        "col": {
+          "maximum": 12,
+          "minimum": 1,
+          "title": "Col",
+          "type": "integer"
+        },
+        "row": {
+          "maximum": 8,
+          "minimum": 1,
+          "title": "Row",
+          "type": "integer"
+        },
+        "col_span": {
+          "maximum": 6,
+          "minimum": 1,
+          "title": "Col Span",
+          "type": "integer"
+        },
+        "row_span": {
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Row Span",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "col",
+        "row",
+        "col_span",
+        "row_span"
+      ],
+      "title": "GridBox",
+      "type": "object"
+    },
+    "GridLayoutSpec": {
+      "additionalProperties": false,
+      "description": "第一层容器 C：12×8 归一化卡片网格（带二维静态碰撞前置过滤）。",
+      "properties": {
+        "layout": {
+          "const": "grid",
+          "default": "grid",
+          "title": "Layout",
+          "type": "string"
+        },
+        "cols": {
+          "const": 12,
+          "default": 12,
+          "title": "Cols",
+          "type": "integer"
+        },
+        "rows": {
+          "const": 8,
+          "default": 8,
+          "title": "Rows",
+          "type": "integer"
+        }
+      },
+      "title": "GridLayoutSpec",
+      "type": "object"
+    },
+    "HeroBadge": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "maxLength": 28,
+          "minLength": 2,
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "maxLength": 28,
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "title": "HeroBadge",
+      "type": "object"
+    },
+    "HeroHookSceneSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "scene_id": {
+          "pattern": "^s\\d{2}$",
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "archetype": {
+          "const": "hero_hook",
+          "default": "hero_hook",
+          "title": "Archetype",
+          "type": "string"
+        },
+        "repo_title": {
+          "maxLength": 48,
+          "minLength": 1,
+          "title": "Repo Title",
+          "type": "string"
+        },
+        "tagline": {
+          "maxLength": 84,
+          "minLength": 6,
+          "title": "Tagline",
+          "type": "string"
+        },
+        "pain_points": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Pain Points",
+          "type": "array"
+        },
+        "badges": {
+          "items": {
+            "$ref": "#/$defs/HeroBadge"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "title": "Badges",
+          "type": "array"
+        },
+        "fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fact Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene_id",
+        "repo_title",
+        "tagline",
+        "pain_points",
+        "badges"
+      ],
+      "title": "HeroHookSceneSpec",
+      "type": "object"
+    },
+    "OutroSummarySceneSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "scene_id": {
+          "pattern": "^s\\d{2}$",
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "archetype": {
+          "const": "outro_summary",
+          "default": "outro_summary",
+          "title": "Archetype",
+          "type": "string"
+        },
+        "heading": {
+          "maxLength": 48,
+          "minLength": 2,
+          "title": "Heading",
+          "type": "string"
+        },
+        "takeaways": {
+          "items": {
+            "$ref": "#/$defs/SummaryTakeaway"
+          },
+          "maxItems": 4,
+          "minItems": 2,
+          "title": "Takeaways",
+          "type": "array"
+        },
+        "commit_sha": {
+          "maxLength": 64,
+          "minLength": 7,
+          "title": "Commit Sha",
+          "type": "string"
+        },
+        "verified_fact_count": {
+          "minimum": 1,
+          "title": "Verified Fact Count",
+          "type": "integer"
+        },
+        "fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fact Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene_id",
+        "heading",
+        "takeaways",
+        "commit_sha",
+        "verified_fact_count"
+      ],
+      "title": "OutroSummarySceneSpec",
+      "type": "object"
+    },
+    "RepoManifest": {
+      "additionalProperties": false,
+      "description": "输入仓库经过克隆/快照与静态扫描后的不可变基础清单。",
+      "properties": {
+        "repo_name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Repo Name",
+          "type": "string"
+        },
+        "origin_kind": {
+          "enum": [
+            "local_path",
+            "github_url"
+          ],
+          "title": "Origin Kind",
+          "type": "string"
+        },
+        "source_url_or_path": {
+          "minLength": 1,
+          "title": "Source Url Or Path",
+          "type": "string"
+        },
+        "locked_workspace_path": {
+          "minLength": 1,
+          "title": "Locked Workspace Path",
+          "type": "string"
+        },
+        "commit_sha": {
+          "description": "Git commit SHA（本地未初始化 git 仓则为确定性目录树内容指纹）。",
+          "maxLength": 64,
+          "minLength": 7,
+          "title": "Commit Sha",
+          "type": "string"
+        },
+        "github_repo_slug": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "若来自 GitHub，记录 `owner/repo` 以便生成精确到行号的 Permalink。",
+          "title": "Github Repo Slug"
+        },
+        "scanned_file_count": {
+          "minimum": 1,
+          "title": "Scanned File Count",
+          "type": "integer"
+        },
+        "languages_by_file_count": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Languages By File Count",
+          "type": "object"
+        },
+        "top_directories": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Top Directories",
+          "type": "object"
+        },
+        "entry_candidates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Entry Candidates",
+          "type": "array"
+        }
+      },
+      "required": [
+        "repo_name",
+        "origin_kind",
+        "source_url_or_path",
+        "locked_workspace_path",
+        "commit_sha",
+        "scanned_file_count"
+      ],
+      "title": "RepoManifest",
+      "type": "object"
+    },
+    "SceneTiming": {
+      "additionalProperties": false,
+      "description": "单个场景在全局时间轴与 Remotion TransitionSeries 中的精确帧区间。",
+      "properties": {
+        "scene_id": {
+          "pattern": "^s\\d{2}$",
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "duration_in_frames": {
+          "minimum": 30,
+          "title": "Duration In Frames",
+          "type": "integer"
+        },
+        "global_start_frame": {
+          "minimum": 0,
+          "title": "Global Start Frame",
+          "type": "integer"
+        },
+        "global_end_frame": {
+          "exclusiveMinimum": 0,
+          "title": "Global End Frame",
+          "type": "integer"
+        },
+        "transition_out_frames": {
+          "maximum": 30,
+          "minimum": 0,
+          "title": "Transition Out Frames",
+          "type": "integer"
+        },
+        "beats": {
+          "items": {
+            "$ref": "#/$defs/BeatTiming"
+          },
+          "minItems": 1,
+          "title": "Beats",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene_id",
+        "duration_in_frames",
+        "global_start_frame",
+        "global_end_frame",
+        "transition_out_frames",
+        "beats"
+      ],
+      "title": "SceneTiming",
+      "type": "object"
+    },
+    "SceneVerificationRecord": {
+      "additionalProperties": false,
+      "description": "单个场景在 S6 阶段的完整验证、局部修复与降级汇总。",
+      "properties": {
+        "scene_id": {
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "initial_archetype": {
+          "enum": [
+            "hero_hook",
+            "topology_flow",
+            "code_spotlight",
+            "split_mechanism",
+            "outro_summary"
+          ],
+          "title": "Initial Archetype",
+          "type": "string"
+        },
+        "final_archetype": {
+          "enum": [
+            "hero_hook",
+            "topology_flow",
+            "code_spotlight",
+            "split_mechanism",
+            "outro_summary"
+          ],
+          "title": "Final Archetype",
+          "type": "string"
+        },
+        "degraded": {
+          "default": false,
+          "title": "Degraded",
+          "type": "boolean"
+        },
+        "degrade_reason": {
+          "default": "",
+          "title": "Degrade Reason",
+          "type": "string"
+        },
+        "attempts": {
+          "items": {
+            "$ref": "#/$defs/GateSceneAttempt"
+          },
+          "title": "Attempts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene_id",
+        "initial_archetype",
+        "final_archetype"
+      ],
+      "title": "SceneVerificationRecord",
+      "type": "object"
+    },
+    "SourceEvidence": {
+      "additionalProperties": false,
+      "description": "可直接从锁定仓库字节验证的客观源码证据锚点。",
+      "properties": {
+        "posix_path": {
+          "minLength": 1,
+          "title": "Posix Path",
+          "type": "string"
+        },
+        "evidence_type": {
+          "enum": [
+            "source_code",
+            "test_case",
+            "benchmark",
+            "documentation",
+            "config",
+            "external_claim"
+          ],
+          "title": "Evidence Type",
+          "type": "string"
+        },
+        "start_line": {
+          "minimum": 1,
+          "title": "Start Line",
+          "type": "integer"
+        },
+        "end_line": {
+          "minimum": 1,
+          "title": "End Line",
+          "type": "integer"
+        },
+        "total_lines": {
+          "minimum": 1,
+          "title": "Total Lines",
+          "type": "integer"
+        },
+        "byte_start": {
+          "minimum": 0,
+          "title": "Byte Start",
+          "type": "integer"
+        },
+        "byte_end": {
+          "exclusiveMinimum": 0,
+          "title": "Byte End",
+          "type": "integer"
+        },
+        "verbatim_snippet": {
+          "minLength": 1,
+          "title": "Verbatim Snippet",
+          "type": "string"
+        },
+        "raw_bytes_sha256": {
+          "description": "精确对应文件原始字节区间 `[byte_start:byte_end]` 的 SHA-256（不做换行转换）。",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Raw Bytes Sha256",
+          "type": "string"
+        },
+        "file_blob_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "File Blob Sha256",
+          "type": "string"
+        },
+        "github_permalink": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Github Permalink"
+        }
+      },
+      "required": [
+        "posix_path",
+        "evidence_type",
+        "start_line",
+        "end_line",
+        "total_lines",
+        "byte_start",
+        "byte_end",
+        "verbatim_snippet",
+        "raw_bytes_sha256",
+        "file_blob_sha256"
+      ],
+      "title": "SourceEvidence",
+      "type": "object"
+    },
+    "SplitMechanismSceneSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "scene_id": {
+          "pattern": "^s\\d{2}$",
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "archetype": {
+          "const": "split_mechanism",
+          "default": "split_mechanism",
+          "title": "Archetype",
+          "type": "string"
+        },
+        "heading": {
+          "maxLength": 48,
+          "minLength": 2,
+          "title": "Heading",
+          "type": "string"
+        },
+        "primary_fact_id": {
+          "pattern": "^fact_[a-z0-9_]{2,32}$",
+          "title": "Primary Fact Id",
+          "type": "string"
+        },
+        "fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Fact Ids",
+          "type": "array"
+        },
+        "represented_entities": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Represented Entities",
+          "type": "array"
+        },
+        "focus_steps": {
+          "items": {
+            "$ref": "#/$defs/CodeFocusStep"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "title": "Focus Steps",
+          "type": "array"
+        },
+        "diagram_slot": {
+          "$ref": "#/$defs/DiagramSlot"
+        }
+      },
+      "required": [
+        "scene_id",
+        "heading",
+        "primary_fact_id",
+        "fact_ids",
+        "focus_steps",
+        "diagram_slot"
+      ],
+      "title": "SplitMechanismSceneSpec",
+      "type": "object"
+    },
+    "StoryboardDSL": {
+      "additionalProperties": false,
+      "description": "全片视觉分镜强约束 DSL。",
+      "properties": {
+        "version": {
+          "const": "1.1",
+          "default": "1.1",
+          "title": "Version",
+          "type": "string"
+        },
+        "theme": {
+          "const": "dark_engineering_v1",
+          "default": "dark_engineering_v1",
+          "title": "Theme",
+          "type": "string"
+        },
+        "scenes": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "code_spotlight": "#/$defs/CodeSpotlightSceneSpec",
+                "hero_hook": "#/$defs/HeroHookSceneSpec",
+                "outro_summary": "#/$defs/OutroSummarySceneSpec",
+                "split_mechanism": "#/$defs/SplitMechanismSceneSpec",
+                "topology_flow": "#/$defs/TopologyFlowSceneSpec"
+              },
+              "propertyName": "archetype"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/HeroHookSceneSpec"
+              },
+              {
+                "$ref": "#/$defs/TopologyFlowSceneSpec"
+              },
+              {
+                "$ref": "#/$defs/CodeSpotlightSceneSpec"
+              },
+              {
+                "$ref": "#/$defs/SplitMechanismSceneSpec"
+              },
+              {
+                "$ref": "#/$defs/OutroSummarySceneSpec"
+              }
+            ]
+          },
+          "maxItems": 7,
+          "minItems": 5,
+          "title": "Scenes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scenes"
+      ],
+      "title": "StoryboardDSL",
+      "type": "object"
+    },
+    "SummaryTakeaway": {
+      "additionalProperties": false,
+      "properties": {
+        "beat_id": {
+          "pattern": "^s\\d{2}_b\\d{2}$",
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 36,
+          "minLength": 2,
+          "title": "Title",
+          "type": "string"
+        },
+        "detail": {
+          "maxLength": 76,
+          "minLength": 4,
+          "title": "Detail",
+          "type": "string"
+        },
+        "fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Fact Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "beat_id",
+        "title",
+        "detail"
+      ],
+      "title": "SummaryTakeaway",
+      "type": "object"
+    },
+    "ThreeAxisQualitySummary": {
+      "additionalProperties": false,
+      "description": "三维质量评估面板指标（Technical Correctness + Visual Quality + Narrative Alignment）。",
+      "properties": {
+        "verified_fact_count": {
+          "minimum": 0,
+          "title": "Verified Fact Count",
+          "type": "integer"
+        },
+        "author_claimed_fact_count": {
+          "minimum": 0,
+          "title": "Author Claimed Fact Count",
+          "type": "integer"
+        },
+        "fact_citation_coverage_ratio": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Fact Citation Coverage Ratio",
+          "type": "number"
+        },
+        "max_audio_sync_error_ms": {
+          "minimum": 0.0,
+          "title": "Max Audio Sync Error Ms",
+          "type": "number"
+        },
+        "gate_a_first_pass_rate": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Gate A First Pass Rate",
+          "type": "number"
+        },
+        "mean_visual_quality_score": {
+          "maximum": 10.0,
+          "minimum": 0.0,
+          "title": "Mean Visual Quality Score",
+          "type": "number"
+        },
+        "degraded_scene_count": {
+          "minimum": 0,
+          "title": "Degraded Scene Count",
+          "type": "integer"
+        },
+        "deterministic_entity_coverage_ratio": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Deterministic Entity Coverage Ratio",
+          "type": "number"
+        },
+        "mean_narrative_alignment_score": {
+          "maximum": 10.0,
+          "minimum": 0.0,
+          "title": "Mean Narrative Alignment Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "verified_fact_count",
+        "author_claimed_fact_count",
+        "fact_citation_coverage_ratio",
+        "max_audio_sync_error_ms",
+        "gate_a_first_pass_rate",
+        "mean_visual_quality_score",
+        "degraded_scene_count",
+        "deterministic_entity_coverage_ratio",
+        "mean_narrative_alignment_score"
+      ],
+      "title": "ThreeAxisQualitySummary",
+      "type": "object"
+    },
+    "TimelineContract": {
+      "additionalProperties": false,
+      "description": "全片声画同步的唯一时间权威契约。",
+      "properties": {
+        "fps": {
+          "const": 30,
+          "default": 30,
+          "title": "Fps",
+          "type": "integer"
+        },
+        "width": {
+          "const": 1920,
+          "default": 1920,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "const": 1080,
+          "default": 1080,
+          "title": "Height",
+          "type": "integer"
+        },
+        "sample_rate": {
+          "default": 24000,
+          "minimum": 8000,
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "master_audio_rel_path": {
+          "default": "media/master_audio.wav",
+          "title": "Master Audio Rel Path",
+          "type": "string"
+        },
+        "total_audio_samples": {
+          "minimum": 8000,
+          "title": "Total Audio Samples",
+          "type": "integer"
+        },
+        "total_duration_in_frames": {
+          "minimum": 90,
+          "title": "Total Duration In Frames",
+          "type": "integer"
+        },
+        "total_duration_seconds": {
+          "exclusiveMinimum": 0.0,
+          "title": "Total Duration Seconds",
+          "type": "number"
+        },
+        "max_abs_sync_error_ms": {
+          "maximum": 17.5,
+          "minimum": 0.0,
+          "title": "Max Abs Sync Error Ms",
+          "type": "number"
+        },
+        "audio_mix": {
+          "$ref": "#/$defs/AudioMixSpec"
+        },
+        "segments_meta": {
+          "items": {
+            "$ref": "#/$defs/AudioSegmentMeta"
+          },
+          "minItems": 1,
+          "title": "Segments Meta",
+          "type": "array"
+        },
+        "scenes": {
+          "items": {
+            "$ref": "#/$defs/SceneTiming"
+          },
+          "minItems": 1,
+          "title": "Scenes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "total_audio_samples",
+        "total_duration_in_frames",
+        "total_duration_seconds",
+        "max_abs_sync_error_ms",
+        "segments_meta",
+        "scenes"
+      ],
+      "title": "TimelineContract",
+      "type": "object"
+    },
+    "TopologyBeatHighlight": {
+      "additionalProperties": false,
+      "properties": {
+        "beat_id": {
+          "pattern": "^s\\d{2}_b\\d{2}$",
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "active_node_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "title": "Active Node Ids",
+          "type": "array"
+        },
+        "pulse_edge_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4,
+          "title": "Pulse Edge Ids",
+          "type": "array"
+        },
+        "caption_note": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Caption Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "beat_id",
+        "active_node_ids"
+      ],
+      "title": "TopologyBeatHighlight",
+      "type": "object"
+    },
+    "TopologyEdge": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]{1,30}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "from_id": {
+          "title": "From Id",
+          "type": "string"
+        },
+        "to_id": {
+          "title": "To Id",
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "maxLength": 24,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "from_id",
+        "to_id"
+      ],
+      "title": "TopologyEdge",
+      "type": "object"
+    },
+    "TopologyFlowSceneSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "scene_id": {
+          "pattern": "^s\\d{2}$",
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "archetype": {
+          "const": "topology_flow",
+          "default": "topology_flow",
+          "title": "Archetype",
+          "type": "string"
+        },
+        "heading": {
+          "maxLength": 48,
+          "minLength": 2,
+          "title": "Heading",
+          "type": "string"
+        },
+        "fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Fact Ids",
+          "type": "array"
+        },
+        "represented_entities": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Represented Entities",
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/TopologyNode"
+          },
+          "maxItems": 7,
+          "minItems": 3,
+          "title": "Nodes",
+          "type": "array"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/TopologyEdge"
+          },
+          "maxItems": 10,
+          "minItems": 2,
+          "title": "Edges",
+          "type": "array"
+        },
+        "beat_highlights": {
+          "items": {
+            "$ref": "#/$defs/TopologyBeatHighlight"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Beat Highlights",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene_id",
+        "heading",
+        "fact_ids",
+        "nodes",
+        "edges",
+        "beat_highlights"
+      ],
+      "title": "TopologyFlowSceneSpec",
+      "type": "object"
+    },
+    "TopologyNode": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]{1,30}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 28,
+          "minLength": 2,
+          "title": "Label",
+          "type": "string"
+        },
+        "subtitle": {
+          "default": "",
+          "maxLength": 40,
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "layer": {
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Layer",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "layer"
+      ],
+      "title": "TopologyNode",
+      "type": "object"
+    },
+    "TreeLayoutSpec": {
+      "additionalProperties": false,
+      "description": "第一层容器 B：父子层级树（适用于 Windows 进程作业树、AST、调用层级）。",
+      "properties": {
+        "layout": {
+          "const": "tree",
+          "default": "tree",
+          "title": "Layout",
+          "type": "string"
+        },
+        "orientation": {
+          "default": "TB",
+          "enum": [
+            "TB",
+            "LR"
+          ],
+          "title": "Orientation",
+          "type": "string"
+        },
+        "root_id": {
+          "pattern": "^[a-z][a-z0-9_]{1,30}$",
+          "title": "Root Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "root_id"
+      ],
+      "title": "TreeLayoutSpec",
+      "type": "object"
+    },
+    "VerifiedFact": {
+      "additionalProperties": false,
+      "description": "分离客观源码证据 (`evidence`)、技术解释 (`interpretation`) 与置信状态 (`claim_status`) 的事实条目。",
+      "properties": {
+        "fact_id": {
+          "pattern": "^fact_[a-z0-9_]{2,32}$",
+          "title": "Fact Id",
+          "type": "string"
+        },
+        "category": {
+          "enum": [
+            "pain_point",
+            "architecture",
+            "core_mechanism",
+            "reliability_safety",
+            "performance_eval"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "symbol_name": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Symbol Name",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/SourceEvidence"
+        },
+        "interpretation": {
+          "maxLength": 240,
+          "minLength": 8,
+          "title": "Interpretation",
+          "type": "string"
+        },
+        "claim_status": {
+          "enum": [
+            "verified",
+            "author_claimed",
+            "pending_review",
+            "disputed"
+          ],
+          "title": "Claim Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fact_id",
+        "category",
+        "evidence",
+        "interpretation",
+        "claim_status"
+      ],
+      "title": "VerifiedFact",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Python 编译器向 TypeScript 渲染层与静态审计展厅交付的单一权威契约包。",
+  "properties": {
+    "bundle_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Bundle Version",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "repo_manifest": {
+      "$ref": "#/$defs/RepoManifest"
+    },
+    "fact_store": {
+      "$ref": "#/$defs/FactStore"
+    },
+    "timeline": {
+      "$ref": "#/$defs/TimelineContract"
+    },
+    "storyboard": {
+      "$ref": "#/$defs/StoryboardDSL"
+    },
+    "gate_ledger": {
+      "$ref": "#/$defs/GateVerificationLedger"
+    }
+  },
+  "required": [
+    "run_id",
+    "repo_manifest",
+    "fact_store",
+    "timeline",
+    "storyboard",
+    "gate_ledger"
+  ],
+  "title": "RenderBundle",
+  "type": "object"
+}

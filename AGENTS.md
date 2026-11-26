@@ -1,0 +1,37 @@
+# AGENTS.md
+
+Guidance for coding agents working in `repo2video`.
+
+## Engineering Invariants (v1.1 / M0.1)
+
+1. **Evidence vs. Interpretation Separation**: The LLM may only propose `(file_path, start_line, end_line, interpretation)` in `FactDraft`. The Python host deterministically reads the locked repository bytes, computes exact slice `raw_bytes_sha256` and `file_blob_sha256`, enforces path-based `evidence_type` (`source_code`, `test_case`, `benchmark`, `documentation`, `config`, `external_claim`), downgrades unverified documentation/README metrics to `claim_status="author_claimed"`, and blocks `documentation` from `CodeSpotlightScene`.
+2. **Sample-Accurate Audio Master Clock + Nearest-Frame Visual Projection**: Audio segments are mixed on a continuous sample clock (`24kHz` PCM `master_audio.wav` + per-beat `AudioSegmentMeta`), while visual events project via `round(sample * 30 / sample_rate)` with zero cumulative drift and bounded quantization offset `<= 16.67ms` (`0.5` frame).
+3. **Two-Layer Storyboard DSL (4 P0 Heavy Archetypes + 1 Lightweight Closure)**: Diagrams separate **Layout Containers** (`flow`, `tree`, `grid`) from **Controlled Primitives** (`service_node`, `queue_track`, `stack_frames`, `data_packet`, `highlight_region`). Models never hand-write pixel coordinates or raw `<svg path>` / TSX.
+4. **Untrusted Repository Security Boundary**: Target repositories are strictly untrusted data. Enforce HTTPS GitHub allowlist, `--depth 1 --no-recurse-submodules -c core.symlinks=false -c core.autocrlf=false`, symlink rejection, file/size quotas, `<untrusted_repo_data>` prompt fencing, and default secret env-var scrubbing (`build_sanitized_subprocess_env`) for child processes.
+5. **Four-Dimensional `StageFingerprint` & Crash Reconciliation**: Stage cache reuse requires matching `input_hashes + config_hash + stage_version + provider/model_version`, backed by `artifact_manifest.json` reconciliation from atomic stage envelopes.
+6. **Three-Axis Quality Evaluation**: Evaluate **Technical Correctness** (deterministic rules only), **Visual Quality** (Gate A steady-state + motion-sweep with `audit_group`/`overlap_policy` + Gate B visual score), and **Narrative Alignment** (pre-render `expected_visual_entities` check + Gate B alignment score).
+7. **Offline Deterministic Tests**: Default `pytest` suites and fault-injection `evals` must pass with zero network calls and zero API keys.
+
+## Unidirectional Layering
+
+```text
+infra -> contracts -> tts -> stages -> orchestrator -> evals -> cli
+```
+
+Enforced via Ruff `TID251` and `tests/test_layering.py`.
+
+## Implementation Spec & Task Checklist
+
+Track milestone progress in [specs/mvp-v1/tasks.md](specs/mvp-v1/tasks.md).
+
+## Verification Commands
+
+```powershell
+.venv\Scripts\python.exe scripts/export_schemas.py --check
+.venv\Scripts\pytest.exe
+.venv\Scripts\ruff.exe check .
+.venv\Scripts\mypy.exe repo2video scripts tests
+node_modules\.bin\tsc.cmd -p packages/schema/tsconfig.json
+node_modules\.bin\tsc.cmd -p packages/remotion-studio/tsconfig.json
+node_modules\.bin\tsc.cmd -p packages/showroom-web/tsconfig.json
+```

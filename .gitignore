@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Node / Frontend
+node_modules/
+packages/*/dist/
+packages/*/.remotion/
+*.tsbuildinfo
+
+# Runtime Artifacts & Secrets
+.env
+.env.local
+runs/
+*.mp4
+!examples/**/*.mp4

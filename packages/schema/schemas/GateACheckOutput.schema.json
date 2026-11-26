@@ -1,0 +1,177 @@
+{
+  "$defs": {
+    "BoundingBox": {
+      "additionalProperties": false,
+      "description": "1920x1080 视口坐标系下的实际渲染外接矩形。",
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "width": {
+          "title": "Width",
+          "type": "number"
+        },
+        "height": {
+          "title": "Height",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "title": "BoundingBox",
+      "type": "object"
+    },
+    "GateDiagnostic": {
+      "additionalProperties": false,
+      "description": "单条确定性几何/运动违规或 VLM 视觉/语义对齐诊断。",
+      "properties": {
+        "kind": {
+          "enum": [
+            "safe_zone_breach",
+            "text_overflow",
+            "sibling_overlap",
+            "motion_viewport_clip",
+            "runtime_error",
+            "blank_frame",
+            "vlm_visual_crowding",
+            "vlm_contrast_issue",
+            "narrative_semantic_mismatch"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "sampling_mode": {
+          "default": "steady_state",
+          "enum": [
+            "steady_state",
+            "motion_sweep",
+            "vlm_review"
+          ],
+          "title": "Sampling Mode",
+          "type": "string"
+        },
+        "audit_group": {
+          "anyOf": [
+            {
+              "enum": [
+                "background",
+                "decorative",
+                "content_card",
+                "code_block",
+                "diagram_node",
+                "connector",
+                "caption"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Audit Group"
+        },
+        "frame": {
+          "minimum": 0,
+          "title": "Frame",
+          "type": "integer"
+        },
+        "beat_id": {
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "selector_or_id": {
+          "title": "Selector Or Id",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 300,
+          "minLength": 2,
+          "title": "Message",
+          "type": "string"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoundingBox"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "kind",
+        "frame",
+        "beat_id",
+        "selector_or_id",
+        "message"
+      ],
+      "title": "GateDiagnostic",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "由前端 `remotion-studio verify` CLI 输出的单场景静态稳态 + 运动中间帧检测结果。",
+  "properties": {
+    "scene_id": {
+      "title": "Scene Id",
+      "type": "string"
+    },
+    "passed": {
+      "title": "Passed",
+      "type": "boolean"
+    },
+    "steady_state_frames": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Steady State Frames",
+      "type": "array"
+    },
+    "motion_sweep_frames": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Motion Sweep Frames",
+      "type": "array"
+    },
+    "contact_sheet_rel_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Contact Sheet Rel Path"
+    },
+    "diagnostics": {
+      "items": {
+        "$ref": "#/$defs/GateDiagnostic"
+      },
+      "title": "Diagnostics",
+      "type": "array"
+    }
+  },
+  "required": [
+    "scene_id",
+    "passed",
+    "steady_state_frames"
+  ],
+  "title": "GateACheckOutput",
+  "type": "object"
+}

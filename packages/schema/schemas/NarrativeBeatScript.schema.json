@@ -1,0 +1,157 @@
+{
+  "$defs": {
+    "BeatScriptItem": {
+      "additionalProperties": false,
+      "description": "句子级时间轴与语义对齐最小单元（Beat）。",
+      "properties": {
+        "beat_id": {
+          "pattern": "^s\\d{2}_b\\d{2}$",
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "display_text": {
+          "description": "屏幕同步字幕文本（保留精确代码标识符）。",
+          "maxLength": 96,
+          "minLength": 4,
+          "title": "Display Text",
+          "type": "string"
+        },
+        "spoken_text": {
+          "description": "供 TTS 合成的自然口播转写文本。",
+          "maxLength": 160,
+          "minLength": 4,
+          "title": "Spoken Text",
+          "type": "string"
+        },
+        "narration_intent": {
+          "description": "本句旁白要讲清的技术意图（如 'Explain WAL group commit batching'）。",
+          "maxLength": 140,
+          "minLength": 4,
+          "title": "Narration Intent",
+          "type": "string"
+        },
+        "visual_intent": {
+          "description": "本句画面必须呈现的视觉对应动作（如 'Show multiple write requests merging into one flush'）。",
+          "maxLength": 140,
+          "minLength": 4,
+          "title": "Visual Intent",
+          "type": "string"
+        },
+        "expected_visual_entities": {
+          "description": "画面与 DSL 必须显式覆盖的核心概念实体标识列表（供前置静态语义核验与 Gate B 审查）。",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Expected Visual Entities",
+          "type": "array"
+        },
+        "fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fact Ids",
+          "type": "array"
+        },
+        "emphasis_tokens": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4,
+          "title": "Emphasis Tokens",
+          "type": "array"
+        }
+      },
+      "required": [
+        "beat_id",
+        "display_text",
+        "spoken_text",
+        "narration_intent",
+        "visual_intent"
+      ],
+      "title": "BeatScriptItem",
+      "type": "object"
+    },
+    "SceneScriptItem": {
+      "additionalProperties": false,
+      "description": "单个分镜的叙事节拍规划。",
+      "properties": {
+        "scene_id": {
+          "pattern": "^s\\d{2}$",
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "section": {
+          "enum": [
+            "hook",
+            "architecture",
+            "mechanism_deep_dive",
+            "summary"
+          ],
+          "title": "Section",
+          "type": "string"
+        },
+        "planned_archetype": {
+          "enum": [
+            "hero_hook",
+            "topology_flow",
+            "code_spotlight",
+            "split_mechanism",
+            "outro_summary"
+          ],
+          "title": "Planned Archetype",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 56,
+          "minLength": 2,
+          "title": "Title",
+          "type": "string"
+        },
+        "beats": {
+          "items": {
+            "$ref": "#/$defs/BeatScriptItem"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "title": "Beats",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene_id",
+        "section",
+        "planned_archetype",
+        "title",
+        "beats"
+      ],
+      "title": "SceneScriptItem",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "MVP 默认 5–7 个场景（60–90 秒）的完整叙事节拍脚本。",
+  "properties": {
+    "video_title": {
+      "maxLength": 80,
+      "minLength": 4,
+      "title": "Video Title",
+      "type": "string"
+    },
+    "scenes": {
+      "items": {
+        "$ref": "#/$defs/SceneScriptItem"
+      },
+      "maxItems": 7,
+      "minItems": 5,
+      "title": "Scenes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "video_title",
+    "scenes"
+  ],
+  "title": "NarrativeBeatScript",
+  "type": "object"
+}

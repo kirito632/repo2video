@@ -1,0 +1,12 @@
+{
+  "name": "@repo2video/remotion-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@repo2video/schema": "workspace:*"
+  }
+}

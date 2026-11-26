@@ -1,0 +1,386 @@
+{
+  "$defs": {
+    "BoundingBox": {
+      "additionalProperties": false,
+      "description": "1920x1080 视口坐标系下的实际渲染外接矩形。",
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "width": {
+          "title": "Width",
+          "type": "number"
+        },
+        "height": {
+          "title": "Height",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "title": "BoundingBox",
+      "type": "object"
+    },
+    "GateDiagnostic": {
+      "additionalProperties": false,
+      "description": "单条确定性几何/运动违规或 VLM 视觉/语义对齐诊断。",
+      "properties": {
+        "kind": {
+          "enum": [
+            "safe_zone_breach",
+            "text_overflow",
+            "sibling_overlap",
+            "motion_viewport_clip",
+            "runtime_error",
+            "blank_frame",
+            "vlm_visual_crowding",
+            "vlm_contrast_issue",
+            "narrative_semantic_mismatch"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "sampling_mode": {
+          "default": "steady_state",
+          "enum": [
+            "steady_state",
+            "motion_sweep",
+            "vlm_review"
+          ],
+          "title": "Sampling Mode",
+          "type": "string"
+        },
+        "audit_group": {
+          "anyOf": [
+            {
+              "enum": [
+                "background",
+                "decorative",
+                "content_card",
+                "code_block",
+                "diagram_node",
+                "connector",
+                "caption"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Audit Group"
+        },
+        "frame": {
+          "minimum": 0,
+          "title": "Frame",
+          "type": "integer"
+        },
+        "beat_id": {
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "selector_or_id": {
+          "title": "Selector Or Id",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 300,
+          "minLength": 2,
+          "title": "Message",
+          "type": "string"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoundingBox"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "kind",
+        "frame",
+        "beat_id",
+        "selector_or_id",
+        "message"
+      ],
+      "title": "GateDiagnostic",
+      "type": "object"
+    },
+    "GateSceneAttempt": {
+      "additionalProperties": false,
+      "description": "单镜在一次 Gate A 或 Gate B 检验中的完整快照与前后 DSL Diff。",
+      "properties": {
+        "attempt_index": {
+          "minimum": 0,
+          "title": "Attempt Index",
+          "type": "integer"
+        },
+        "gate": {
+          "enum": [
+            "gate_a",
+            "gate_b"
+          ],
+          "title": "Gate",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "visual_quality_score": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visual Quality Score"
+        },
+        "narrative_alignment_score": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Narrative Alignment Score"
+        },
+        "contact_sheet_rel_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Contact Sheet Rel Path"
+        },
+        "diagnostics": {
+          "items": {
+            "$ref": "#/$defs/GateDiagnostic"
+          },
+          "title": "Diagnostics",
+          "type": "array"
+        },
+        "patch_summary": {
+          "default": "",
+          "title": "Patch Summary",
+          "type": "string"
+        },
+        "unified_dsl_diff": {
+          "default": "",
+          "title": "Unified Dsl Diff",
+          "type": "string"
+        },
+        "before_dsl_sha256": {
+          "default": "",
+          "title": "Before Dsl Sha256",
+          "type": "string"
+        },
+        "after_dsl_sha256": {
+          "default": "",
+          "title": "After Dsl Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "attempt_index",
+        "gate",
+        "passed"
+      ],
+      "title": "GateSceneAttempt",
+      "type": "object"
+    },
+    "SceneVerificationRecord": {
+      "additionalProperties": false,
+      "description": "单个场景在 S6 阶段的完整验证、局部修复与降级汇总。",
+      "properties": {
+        "scene_id": {
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "initial_archetype": {
+          "enum": [
+            "hero_hook",
+            "topology_flow",
+            "code_spotlight",
+            "split_mechanism",
+            "outro_summary"
+          ],
+          "title": "Initial Archetype",
+          "type": "string"
+        },
+        "final_archetype": {
+          "enum": [
+            "hero_hook",
+            "topology_flow",
+            "code_spotlight",
+            "split_mechanism",
+            "outro_summary"
+          ],
+          "title": "Final Archetype",
+          "type": "string"
+        },
+        "degraded": {
+          "default": false,
+          "title": "Degraded",
+          "type": "boolean"
+        },
+        "degrade_reason": {
+          "default": "",
+          "title": "Degrade Reason",
+          "type": "string"
+        },
+        "attempts": {
+          "items": {
+            "$ref": "#/$defs/GateSceneAttempt"
+          },
+          "title": "Attempts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene_id",
+        "initial_archetype",
+        "final_archetype"
+      ],
+      "title": "SceneVerificationRecord",
+      "type": "object"
+    },
+    "ThreeAxisQualitySummary": {
+      "additionalProperties": false,
+      "description": "三维质量评估面板指标（Technical Correctness + Visual Quality + Narrative Alignment）。",
+      "properties": {
+        "verified_fact_count": {
+          "minimum": 0,
+          "title": "Verified Fact Count",
+          "type": "integer"
+        },
+        "author_claimed_fact_count": {
+          "minimum": 0,
+          "title": "Author Claimed Fact Count",
+          "type": "integer"
+        },
+        "fact_citation_coverage_ratio": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Fact Citation Coverage Ratio",
+          "type": "number"
+        },
+        "max_audio_sync_error_ms": {
+          "minimum": 0.0,
+          "title": "Max Audio Sync Error Ms",
+          "type": "number"
+        },
+        "gate_a_first_pass_rate": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Gate A First Pass Rate",
+          "type": "number"
+        },
+        "mean_visual_quality_score": {
+          "maximum": 10.0,
+          "minimum": 0.0,
+          "title": "Mean Visual Quality Score",
+          "type": "number"
+        },
+        "degraded_scene_count": {
+          "minimum": 0,
+          "title": "Degraded Scene Count",
+          "type": "integer"
+        },
+        "deterministic_entity_coverage_ratio": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Deterministic Entity Coverage Ratio",
+          "type": "number"
+        },
+        "mean_narrative_alignment_score": {
+          "maximum": 10.0,
+          "minimum": 0.0,
+          "title": "Mean Narrative Alignment Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "verified_fact_count",
+        "author_claimed_fact_count",
+        "fact_citation_coverage_ratio",
+        "max_audio_sync_error_ms",
+        "gate_a_first_pass_rate",
+        "mean_visual_quality_score",
+        "degraded_scene_count",
+        "deterministic_entity_coverage_ratio",
+        "mean_narrative_alignment_score"
+      ],
+      "title": "ThreeAxisQualitySummary",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "写入 `06_gate_ledger.json` 并同步嵌入静态可审计展厅的验证与三维质量总账本。",
+  "properties": {
+    "all_passed_or_degraded": {
+      "title": "All Passed Or Degraded",
+      "type": "boolean"
+    },
+    "total_gate_a_runs": {
+      "minimum": 0,
+      "title": "Total Gate A Runs",
+      "type": "integer"
+    },
+    "total_gate_b_runs": {
+      "minimum": 0,
+      "title": "Total Gate B Runs",
+      "type": "integer"
+    },
+    "degraded_scene_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Degraded Scene Ids",
+      "type": "array"
+    },
+    "quality_summary": {
+      "$ref": "#/$defs/ThreeAxisQualitySummary"
+    },
+    "scenes": {
+      "items": {
+        "$ref": "#/$defs/SceneVerificationRecord"
+      },
+      "title": "Scenes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "all_passed_or_degraded",
+    "total_gate_a_runs",
+    "total_gate_b_runs",
+    "quality_summary"
+  ],
+  "title": "GateVerificationLedger",
+  "type": "object"
+}

@@ -1,0 +1,145 @@
+"""Stage 3 (S3_PLAN_SCRIPT): 生成读写分离且附带语义对齐意图锚点的 NarrativeBeatScript。"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from repo2video.contracts import (
+    FactStore,
+    NarrativeBeatScript,
+    StageFingerprint,
+    StageWorkspaceProtocol,
+)
+from repo2video.infra.atomic_io import canonical_json_sha256
+from repo2video.infra.llm import LLMClientProtocol
+from repo2video.infra.tracing import TraceWriter
+from repo2video.tts.normalizer import NORMALIZER_VERSION, normalize_spoken_text
+
+S3_STAGE_VERSION = "1.0"
+
+S3_SYSTEM_PROMPT = """You are a technical video director designing a crisp 60–90 second (5–7 scenes) engineering breakdown script.
+
+STRICT RULES:
+1. Structure MUST cover all 4 sections: `hook`, `architecture`, `mechanism_deep_dive`, `summary`.
+2. Allowed `planned_archetype` values: `hero_hook`, `topology_flow`, `code_spotlight`, `split_mechanism`, `outro_summary`.
+3. Every beat in `topology_flow`, `code_spotlight`, and `split_mechanism` MUST:
+   - Bind at least 1 valid `fact_id` from the provided FactStore;
+   - Declare `narration_intent`, `visual_intent`, and >= 1 `expected_visual_entities`.
+   - Never cite `documentation` facts inside `code_spotlight` or `split_mechanism`.
+   - Separate `display_text` (exact code identifiers for subtitles) from `spoken_text` (natural TTS phrasing).
+4. Respect `claim_status`: if a fact is `author_claimed`, frame it honestly as an author claim rather than a verified benchmark."""
+
+
+def _normalize_script_beats(script: NarrativeBeatScript) -> NarrativeBeatScript:
+    updated_scenes = []
+    for scene in script.scenes:
+        updated_beats = []
+        for beat in scene.beats:
+            normalized_spoken = normalize_spoken_text(beat.spoken_text)
+            if len(normalized_spoken) < 4:
+                normalized_spoken = normalize_spoken_text(beat.display_text)
+            updated_beats.append(beat.model_copy(update={"spoken_text": normalized_spoken}))
+        updated_scenes.append(scene.model_copy(update={"beats": updated_beats}))
+    return script.model_copy(update={"scenes": updated_scenes})
+
+
+def run_s3_plan_script(
+    fact_store: FactStore,
+    fact_store_sha256: str,
+    workspace: StageWorkspaceProtocol,
+    llm: LLMClientProtocol,
+    *,
+    trace: TraceWriter | None = None,
+    max_correction_turns: int = 1,
+) -> tuple[NarrativeBeatScript, str]:
+    """生成并校验证据绑定与口播转写后的 NarrativeBeatScript。"""
+    fingerprint = StageFingerprint(
+        stage_name="s3_plan_script",
+        stage_version=S3_STAGE_VERSION,
+        input_hashes={"02_fact_store.json": fact_store_sha256},
+        config_hash=canonical_json_sha256(
+            {
+                "normalizer_version": NORMALIZER_VERSION,
+                "max_correction_turns": max_correction_turns,
+                "prompt_version": "1.0",
+            }
+        ),
+        provider=type(llm).__name__,
+        model_version=llm.model,
+    )
+
+    cached = workspace.try_load_cached_stage(
+        "s3_plan_script", NarrativeBeatScript, expected_fingerprint=fingerprint
+    )
+    if cached is not None:
+        script, entry = cached
+        if trace is not None:
+            trace.record_stage_transition(
+                stage="s3_plan_script",
+                phase="cache_hit",
+                artifact_path=entry.rel_path,
+                artifact_sha256=entry.sha256,
+                reused_cache=True,
+            )
+        return script, entry.sha256
+
+    if trace is not None:
+        trace.record_stage_transition(stage="s3_plan_script", phase="started")
+
+    facts_summary = [
+        {
+            "fact_id": f.fact_id,
+            "category": f.category,
+            "evidence_type": f.evidence.evidence_type,
+            "claim_status": f.claim_status,
+            "posix_path": f.evidence.posix_path,
+            "lines": f"{f.evidence.start_line}-{f.evidence.end_line}",
+            "interpretation": f.interpretation,
+        }
+        for f in fact_store.facts
+    ]
+
+    messages: list[dict[str, Any]] = [
+        {"role": "system", "content": S3_SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": (
+                f"Repository: {fact_store.repo_name} — {fact_store.repo_one_liner}\n"
+                f"Verified FactStore:\n{json.dumps(facts_summary, indent=2, ensure_ascii=False)}"
+            ),
+        },
+    ]
+
+    last_error: Exception | None = None
+    for attempt in range(max_correction_turns + 1):
+        script = llm.respond_structured(messages, NarrativeBeatScript, temperature=0.3)
+        script = _normalize_script_beats(script)
+        try:
+            script.validate_against_fact_store(fact_store)
+            entry = workspace.save_stage_artifact(
+                "s3_plan_script", script, fingerprint=fingerprint
+            )
+            if trace is not None:
+                trace.record_stage_transition(
+                    stage="s3_plan_script",
+                    phase="completed",
+                    artifact_path=entry.rel_path,
+                    artifact_sha256=entry.sha256,
+                    reused_cache=False,
+                    detail={"scene_count": len(script.scenes), "attempt": attempt},
+                )
+            return script, entry.sha256
+        except ValueError as exc:
+            last_error = exc
+            if attempt >= max_correction_turns:
+                break
+            messages.append({"role": "assistant", "content": script.model_dump_json()})
+            messages.append(
+                {
+                    "role": "user",
+                    "content": f"Validation error: {exc}. Fix the invalid fact_id references and regenerate.",
+                }
+            )
+
+    raise RuntimeError(f"S3_PLAN_SCRIPT failed validation: {last_error}")

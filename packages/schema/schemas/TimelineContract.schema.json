@@ -1,0 +1,340 @@
+{
+  "$defs": {
+    "AudioMixSpec": {
+      "additionalProperties": false,
+      "description": "BGM 自动闪避（Ducking）与节拍轻音效混音配置。",
+      "properties": {
+        "bgm_track_id": {
+          "default": "ambient_tech_dark_01",
+          "title": "Bgm Track Id",
+          "type": "string"
+        },
+        "bgm_base_volume": {
+          "default": 0.14,
+          "maximum": 0.5,
+          "minimum": 0.0,
+          "title": "Bgm Base Volume",
+          "type": "number"
+        },
+        "bgm_ducked_volume": {
+          "default": 0.05,
+          "maximum": 0.3,
+          "minimum": 0.0,
+          "title": "Bgm Ducked Volume",
+          "type": "number"
+        },
+        "enable_beat_sfx": {
+          "default": true,
+          "title": "Enable Beat Sfx",
+          "type": "boolean"
+        }
+      },
+      "title": "AudioMixSpec",
+      "type": "object"
+    },
+    "AudioSegmentMeta": {
+      "additionalProperties": false,
+      "description": "单句 TTS 产物的完整可复现与缓存失效元数据。",
+      "properties": {
+        "beat_id": {
+          "pattern": "^s\\d{2}_b\\d{2}$",
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "provider": {
+          "enum": [
+            "mock",
+            "edge",
+            "commercial"
+          ],
+          "title": "Provider",
+          "type": "string"
+        },
+        "model_version": {
+          "minLength": 1,
+          "title": "Model Version",
+          "type": "string"
+        },
+        "voice": {
+          "minLength": 1,
+          "title": "Voice",
+          "type": "string"
+        },
+        "speed": {
+          "default": 1.0,
+          "exclusiveMinimum": 0.25,
+          "maximum": 3.0,
+          "title": "Speed",
+          "type": "number"
+        },
+        "normalizer_version": {
+          "default": "1.0",
+          "minLength": 1,
+          "title": "Normalizer Version",
+          "type": "string"
+        },
+        "spoken_text_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Spoken Text Sha256",
+          "type": "string"
+        },
+        "audio_rel_path": {
+          "minLength": 1,
+          "title": "Audio Rel Path",
+          "type": "string"
+        },
+        "audio_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Audio Sha256",
+          "type": "string"
+        },
+        "sample_rate": {
+          "maximum": 96000,
+          "minimum": 8000,
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "duration_samples": {
+          "minimum": 800,
+          "title": "Duration Samples",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "beat_id",
+        "provider",
+        "model_version",
+        "voice",
+        "spoken_text_sha256",
+        "audio_rel_path",
+        "audio_sha256",
+        "sample_rate",
+        "duration_samples"
+      ],
+      "title": "AudioSegmentMeta",
+      "type": "object"
+    },
+    "BeatTiming": {
+      "additionalProperties": false,
+      "description": "单个 Beat 在绝对音频采样轴与 30fps 视频整数帧轴上的双轨精确映射。",
+      "properties": {
+        "beat_id": {
+          "pattern": "^s\\d{2}_b\\d{2}$",
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "audio_rel_path": {
+          "minLength": 1,
+          "title": "Audio Rel Path",
+          "type": "string"
+        },
+        "sample_rate": {
+          "minimum": 8000,
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "audio_start_sample": {
+          "minimum": 0,
+          "title": "Audio Start Sample",
+          "type": "integer"
+        },
+        "audio_end_sample": {
+          "exclusiveMinimum": 0,
+          "title": "Audio End Sample",
+          "type": "integer"
+        },
+        "visual_start_frame": {
+          "minimum": 0,
+          "title": "Visual Start Frame",
+          "type": "integer"
+        },
+        "visual_end_frame": {
+          "exclusiveMinimum": 0,
+          "title": "Visual End Frame",
+          "type": "integer"
+        },
+        "local_start_frame": {
+          "minimum": 0,
+          "title": "Local Start Frame",
+          "type": "integer"
+        },
+        "local_end_frame": {
+          "exclusiveMinimum": 0,
+          "title": "Local End Frame",
+          "type": "integer"
+        },
+        "sync_quantization_ms": {
+          "description": "视觉起始帧相对真实音频起始采样的离散化偏差毫秒数（有界于 [-16.7, +16.7] ms）。",
+          "title": "Sync Quantization Ms",
+          "type": "number"
+        },
+        "display_text": {
+          "title": "Display Text",
+          "type": "string"
+        },
+        "emphasis_tokens": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Emphasis Tokens",
+          "type": "array"
+        },
+        "fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fact Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "beat_id",
+        "audio_rel_path",
+        "sample_rate",
+        "audio_start_sample",
+        "audio_end_sample",
+        "visual_start_frame",
+        "visual_end_frame",
+        "local_start_frame",
+        "local_end_frame",
+        "sync_quantization_ms",
+        "display_text"
+      ],
+      "title": "BeatTiming",
+      "type": "object"
+    },
+    "SceneTiming": {
+      "additionalProperties": false,
+      "description": "单个场景在全局时间轴与 Remotion TransitionSeries 中的精确帧区间。",
+      "properties": {
+        "scene_id": {
+          "pattern": "^s\\d{2}$",
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "duration_in_frames": {
+          "minimum": 30,
+          "title": "Duration In Frames",
+          "type": "integer"
+        },
+        "global_start_frame": {
+          "minimum": 0,
+          "title": "Global Start Frame",
+          "type": "integer"
+        },
+        "global_end_frame": {
+          "exclusiveMinimum": 0,
+          "title": "Global End Frame",
+          "type": "integer"
+        },
+        "transition_out_frames": {
+          "maximum": 30,
+          "minimum": 0,
+          "title": "Transition Out Frames",
+          "type": "integer"
+        },
+        "beats": {
+          "items": {
+            "$ref": "#/$defs/BeatTiming"
+          },
+          "minItems": 1,
+          "title": "Beats",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene_id",
+        "duration_in_frames",
+        "global_start_frame",
+        "global_end_frame",
+        "transition_out_frames",
+        "beats"
+      ],
+      "title": "SceneTiming",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "全片声画同步的唯一时间权威契约。",
+  "properties": {
+    "fps": {
+      "const": 30,
+      "default": 30,
+      "title": "Fps",
+      "type": "integer"
+    },
+    "width": {
+      "const": 1920,
+      "default": 1920,
+      "title": "Width",
+      "type": "integer"
+    },
+    "height": {
+      "const": 1080,
+      "default": 1080,
+      "title": "Height",
+      "type": "integer"
+    },
+    "sample_rate": {
+      "default": 24000,
+      "minimum": 8000,
+      "title": "Sample Rate",
+      "type": "integer"
+    },
+    "master_audio_rel_path": {
+      "default": "media/master_audio.wav",
+      "title": "Master Audio Rel Path",
+      "type": "string"
+    },
+    "total_audio_samples": {
+      "minimum": 8000,
+      "title": "Total Audio Samples",
+      "type": "integer"
+    },
+    "total_duration_in_frames": {
+      "minimum": 90,
+      "title": "Total Duration In Frames",
+      "type": "integer"
+    },
+    "total_duration_seconds": {
+      "exclusiveMinimum": 0.0,
+      "title": "Total Duration Seconds",
+      "type": "number"
+    },
+    "max_abs_sync_error_ms": {
+      "maximum": 17.5,
+      "minimum": 0.0,
+      "title": "Max Abs Sync Error Ms",
+      "type": "number"
+    },
+    "audio_mix": {
+      "$ref": "#/$defs/AudioMixSpec"
+    },
+    "segments_meta": {
+      "items": {
+        "$ref": "#/$defs/AudioSegmentMeta"
+      },
+      "minItems": 1,
+      "title": "Segments Meta",
+      "type": "array"
+    },
+    "scenes": {
+      "items": {
+        "$ref": "#/$defs/SceneTiming"
+      },
+      "minItems": 1,
+      "title": "Scenes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "total_audio_samples",
+    "total_duration_in_frames",
+    "total_duration_seconds",
+    "max_abs_sync_error_ms",
+    "segments_meta",
+    "scenes"
+  ],
+  "title": "TimelineContract",
+  "type": "object"
+}
