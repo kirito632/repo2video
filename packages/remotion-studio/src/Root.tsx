@@ -20,6 +20,7 @@ import { TopologyFlowScene } from "./scenes/TopologyFlowScene.js";
 export interface RepoVideoCompositionProps {
   readonly bundle?: RenderBundle;
   readonly audioSrc?: string;
+  readonly emitAuditSnapshot?: boolean;
 }
 
 const SceneContent: React.FC<{
@@ -67,7 +68,43 @@ const SceneContent: React.FC<{
   );
 };
 
-export const RepoVideoComposition: React.FC<RepoVideoCompositionProps> = ({ bundle, audioSrc }) => {
+export const RepoVideoComposition: React.FC<RepoVideoCompositionProps> = ({
+  bundle,
+  audioSrc,
+  emitAuditSnapshot = false,
+}) => {
+  const currentFrame = useCurrentFrame();
+  const rootRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    if (!emitAuditSnapshot || typeof document === "undefined") {
+      return;
+    }
+    const rootRect = rootRef.current?.getBoundingClientRect() ?? { x: 0, y: 0 };
+    const nodes = Array.from(document.querySelectorAll("[data-audit-id]"));
+    const snapshots = nodes.map((el) => {
+      const rect = el.getBoundingClientRect();
+      const style = window.getComputedStyle(el);
+      return {
+        auditId: el.getAttribute("data-audit-id") ?? "",
+        auditGroup: el.getAttribute("data-audit-group") ?? "content_card",
+        overlapPolicy: el.getAttribute("data-overlap-policy") ?? "strict_no_overlap",
+        bbox: {
+          x: rect.x - rootRect.x,
+          y: rect.y - rootRect.y,
+          width: rect.width,
+          height: rect.height,
+        },
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+        scrollHeight: el.scrollHeight,
+        clientHeight: el.clientHeight,
+        opacity: Number.parseFloat(style.opacity || "1"),
+      };
+    });
+    console.info(`__REPO2VIDEO_AUDIT__${JSON.stringify(snapshots)}`);
+  }, [emitAuditSnapshot, currentFrame]);
+
   if (!bundle) {
     return null;
   }
@@ -79,7 +116,7 @@ export const RepoVideoComposition: React.FC<RepoVideoCompositionProps> = ({ bund
   );
 
   return (
-    <div style={{ width: VIDEO_SPEC.width, height: VIDEO_SPEC.height, position: "relative" }}>
+    <div ref={rootRef} style={{ width: VIDEO_SPEC.width, height: VIDEO_SPEC.height, position: "relative" }}>
       {audioSrc ? (
         <Sequence from={0}>
           <Audio src={audioSrc.startsWith("http") || audioSrc.startsWith("/") ? audioSrc : staticFile(audioSrc)} />

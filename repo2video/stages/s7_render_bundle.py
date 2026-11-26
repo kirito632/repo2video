@@ -1,0 +1,235 @@
+"""Stage 7 (S7_RENDER_BUNDLE): 组装 RenderBundle、调用 Remotion 渲染 MP4 并打包零后端静态 Showroom。"""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+from typing import Protocol
+
+from repo2video.contracts import (
+    FactStore,
+    GateVerificationLedger,
+    RenderBundle,
+    RepoManifest,
+    StageFingerprint,
+    StageWorkspaceProtocol,
+    StoryboardDSL,
+    TimelineContract,
+)
+from repo2video.infra.atomic_io import atomic_write_json, canonical_json_sha256, sha256_file
+from repo2video.infra.process_control import run_managed_command
+from repo2video.infra.tracing import TraceWriter
+
+S7_STAGE_VERSION = "1.0"
+
+
+class VideoRendererProtocol(Protocol):
+    """MP4 视频渲染器协议（支持真实 Remotion CLI 与离线测试替身）。"""
+
+    def render_mp4(
+        self,
+        bundle_path: Path,
+        out_mp4_path: Path,
+        audio_path: Path | None,
+    ) -> None: ...
+
+
+class RemotionMP4Renderer:
+    """通过受控脱敏子进程调用 `@repo2video/remotion-studio` 的 `render-mp4` CLI。"""
+
+    def __init__(self, studio_dir: Path | None = None) -> None:
+        self.studio_dir = studio_dir or (
+            Path(__file__).resolve().parent.parent.parent / "packages" / "remotion-studio"
+        )
+
+    def render_mp4(
+        self,
+        bundle_path: Path,
+        out_mp4_path: Path,
+        audio_path: Path | None,
+    ) -> None:
+        tsx_bin = self.studio_dir / "node_modules" / ".bin" / (
+            "tsx.cmd" if Path("C:/").exists() else "tsx"
+        )
+        cli_script = self.studio_dir / "cli" / "render-mp4.ts"
+        cmd = [
+            str(tsx_bin),
+            str(cli_script),
+            "--bundle",
+            str(bundle_path),
+            "--out",
+            str(out_mp4_path),
+        ]
+        if audio_path is not None and audio_path.exists():
+            cmd.extend(["--audio", str(audio_path)])
+
+        res = run_managed_command(
+            cmd,
+            cwd=self.studio_dir,
+            timeout_seconds=600.0,
+            scrub_secrets=True,
+        )
+        if res.returncode != 0:
+            raise RuntimeError(
+                f"Remotion render-mp4 CLI failed (exit={res.returncode}): {res.stderr.strip()}"
+            )
+        if not out_mp4_path.exists():
+            raise RuntimeError(f"Remotion render-mp4 succeeded but output missing: {out_mp4_path}")
+
+
+def _ensure_showroom_dist(showroom_dist_dir: Path | None) -> Path:
+    if showroom_dist_dir is not None:
+        if not (showroom_dist_dir / "index.html").exists():
+            raise FileNotFoundError(
+                f"Provided showroom_dist_dir does not contain index.html: {showroom_dist_dir}"
+            )
+        return showroom_dist_dir
+
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    showroom_pkg = repo_root / "packages" / "showroom-web"
+    dist_dir = showroom_pkg / "dist"
+    if (dist_dir / "index.html").exists():
+        return dist_dir
+
+    vite_bin = showroom_pkg / "node_modules" / ".bin" / (
+        "vite.cmd" if Path("C:/").exists() else "vite"
+    )
+    res = run_managed_command(
+        [str(vite_bin), "build"],
+        cwd=showroom_pkg,
+        timeout_seconds=120.0,
+        scrub_secrets=True,
+    )
+    if res.returncode != 0 or not (dist_dir / "index.html").exists():
+        raise RuntimeError(
+            f"Failed to build showroom-web static dist (exit={res.returncode}): {res.stderr.strip()}"
+        )
+    return dist_dir
+
+
+def _copy_static_showroom_bundle(
+    *,
+    showroom_dist_src: Path,
+    showroom_out_dir: Path,
+    bundle_json_path: Path,
+    video_mp4_path: Path,
+    contact_sheets_src_dir: Path,
+) -> None:
+    if showroom_out_dir.exists():
+        shutil.rmtree(showroom_out_dir)
+    shutil.copytree(showroom_dist_src, showroom_out_dir)
+    shutil.copy2(bundle_json_path, showroom_out_dir / "render_bundle.json")
+    shutil.copy2(video_mp4_path, showroom_out_dir / "video.mp4")
+
+    if contact_sheets_src_dir.exists():
+        target_sheets = showroom_out_dir / "contact_sheets"
+        target_sheets.mkdir(parents=True, exist_ok=True)
+        for png in sorted(contact_sheets_src_dir.glob("*.png")):
+            shutil.copy2(png, target_sheets / png.name)
+
+
+def run_s7_render_bundle(
+    repo_manifest: RepoManifest,
+    fact_store: FactStore,
+    timeline: TimelineContract,
+    storyboard: StoryboardDSL,
+    gate_ledger: GateVerificationLedger,
+    verified_dsl_sha256: str,
+    workspace: StageWorkspaceProtocol,
+    renderer: VideoRendererProtocol,
+    *,
+    showroom_dist_dir: Path | None = None,
+    trace: TraceWriter | None = None,
+) -> tuple[RenderBundle, Path, Path, str]:
+    """执行 Stage 7：生成 RenderBundle、渲染 `dist/video.mp4` 并打包静态 `dist/showroom/`。"""
+    master_audio_path = workspace.root / timeline.master_audio_rel_path
+    master_audio_sha = sha256_file(master_audio_path) if master_audio_path.exists() else ""
+    ledger_path = workspace.root / "artifacts" / "06_gate_ledger.json"
+    ledger_sha = (
+        sha256_file(ledger_path)
+        if ledger_path.exists()
+        else canonical_json_sha256(gate_ledger.model_dump(mode="json"))
+    )
+
+    fingerprint = StageFingerprint(
+        stage_name="s7_render_bundle",
+        stage_version=S7_STAGE_VERSION,
+        input_hashes={
+            "06_storyboard_verified.json": verified_dsl_sha256,
+            "06_gate_ledger.json": ledger_sha,
+            "master_audio.wav": master_audio_sha,
+        },
+        config_hash=canonical_json_sha256({"bundle_version": "1.0"}),
+        provider=type(renderer).__name__,
+        model_version="remotion-h264",
+    )
+
+    dist_dir = workspace.root / "dist"
+    video_mp4_path = dist_dir / "video.mp4"
+    showroom_out_dir = dist_dir / "showroom"
+
+    cached = workspace.try_load_cached_stage(
+        "s7_render_bundle", RenderBundle, expected_fingerprint=fingerprint
+    )
+    if (
+        cached is not None
+        and video_mp4_path.exists()
+        and (showroom_out_dir / "index.html").exists()
+        and (showroom_out_dir / "render_bundle.json").exists()
+    ):
+        bundle, entry = cached
+        if trace is not None:
+            trace.record_stage_transition(
+                stage="s7_render_bundle",
+                phase="cache_hit",
+                artifact_path=entry.rel_path,
+                artifact_sha256=entry.sha256,
+                reused_cache=True,
+            )
+        return bundle, video_mp4_path, showroom_out_dir, entry.sha256
+
+    if trace is not None:
+        trace.record_stage_transition(stage="s7_render_bundle", phase="started")
+
+    bundle = RenderBundle(
+        run_id=workspace.root.name,
+        repo_manifest=repo_manifest,
+        fact_store=fact_store,
+        timeline=timeline,
+        storyboard=storyboard,
+        gate_ledger=gate_ledger,
+    )
+
+    dist_dir.mkdir(parents=True, exist_ok=True)
+    raw_bundle_path = dist_dir / "render_bundle.json"
+    atomic_write_json(raw_bundle_path, bundle.model_dump(mode="json"))
+
+    renderer.render_mp4(
+        raw_bundle_path,
+        video_mp4_path,
+        master_audio_path if master_audio_path.exists() else None,
+    )
+
+    showroom_src = _ensure_showroom_dist(showroom_dist_dir)
+    _copy_static_showroom_bundle(
+        showroom_dist_src=showroom_src,
+        showroom_out_dir=showroom_out_dir,
+        bundle_json_path=raw_bundle_path,
+        video_mp4_path=video_mp4_path,
+        contact_sheets_src_dir=workspace.root / "media" / "contact_sheets",
+    )
+
+    entry = workspace.save_stage_artifact("s7_render_bundle", bundle, fingerprint=fingerprint)
+    if trace is not None:
+        trace.record_stage_transition(
+            stage="s7_render_bundle",
+            phase="completed",
+            artifact_path=entry.rel_path,
+            artifact_sha256=entry.sha256,
+            reused_cache=False,
+            detail={
+                "video_mp4": str(video_mp4_path),
+                "showroom_index": str(showroom_out_dir / "index.html"),
+            },
+        )
+    return bundle, video_mp4_path, showroom_out_dir, entry.sha256

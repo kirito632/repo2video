@@ -31,6 +31,20 @@ function parseArgs(argv: string[]): CliArgs {
   return { bundlePath, outPath, audioPath };
 }
 
+function resolveBrowserExecutable(): string | undefined {
+  const fromEnv = process.env.REMOTION_BROWSER_EXECUTABLE;
+  if (fromEnv && fs.existsSync(fromEnv)) {
+    return fromEnv;
+  }
+  const candidates = [
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+  ];
+  return candidates.find((p) => fs.existsSync(p));
+}
+
 async function main(): Promise<void> {
   const { bundlePath, outPath, audioPath } = parseArgs(process.argv.slice(2));
   const rawJson = fs.readFileSync(bundlePath, "utf-8");
@@ -49,6 +63,17 @@ async function main(): Promise<void> {
     const serveUrl = await bundleProject({
       entryPoint,
       publicDir,
+      webpackOverride: (config) => ({
+        ...config,
+        resolve: {
+          ...config.resolve,
+          extensionAlias: {
+            ...(config.resolve?.extensionAlias ?? {}),
+            ".js": [".ts", ".tsx", ".js"],
+            ".jsx": [".tsx", ".jsx"],
+          },
+        },
+      }),
     });
 
     const inputProps = {
@@ -56,10 +81,12 @@ async function main(): Promise<void> {
       audioSrc: audioFileName,
     };
 
+    const browserExecutable = resolveBrowserExecutable();
     const composition = await selectComposition({
       serveUrl,
       id: "RepoVideo",
       inputProps,
+      ...(browserExecutable ? { browserExecutable } : {}),
     });
 
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
@@ -69,6 +96,7 @@ async function main(): Promise<void> {
       codec: "h264",
       outputLocation: outPath,
       inputProps,
+      ...(browserExecutable ? { browserExecutable } : {}),
     });
 
     console.log(JSON.stringify({ ok: true, output: outPath, frames: composition.durationInFrames }));

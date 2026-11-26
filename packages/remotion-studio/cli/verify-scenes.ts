@@ -44,6 +44,20 @@ function parseArgs(argv: string[]): VerifyCliArgs {
   return { bundlePath, sceneIds, attemptIndex, sheetsDir, outPath };
 }
 
+function resolveBrowserExecutable(): string | undefined {
+  const fromEnv = process.env.REMOTION_BROWSER_EXECUTABLE;
+  if (fromEnv && fs.existsSync(fromEnv)) {
+    return fromEnv;
+  }
+  const candidates = [
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+  ];
+  return candidates.find((p) => fs.existsSync(p));
+}
+
 async function main(): Promise<void> {
   const { bundlePath, sceneIds, attemptIndex, sheetsDir, outPath } = parseArgs(process.argv.slice(2));
   const renderBundle = JSON.parse(fs.readFileSync(bundlePath, "utf-8")) as RenderBundle;
@@ -52,28 +66,36 @@ async function main(): Promise<void> {
     sceneIds.length > 0 ? sceneIds : renderBundle.storyboard.scenes.map((s) => s.scene_id);
 
   const entryPoint = path.resolve(import.meta.dirname, "../src/entry.ts");
-  const serveUrl = await bundleProject({ entryPoint });
-  const inputProps = { bundle: renderBundle };
+  const serveUrl = await bundleProject({
+    entryPoint,
+    webpackOverride: (config) => ({
+      ...config,
+      resolve: {
+        ...config.resolve,
+        extensionAlias: {
+          ...(config.resolve?.extensionAlias ?? {}),
+          ".js": [".ts", ".tsx", ".js"],
+          ".jsx": [".tsx", ".jsx"],
+        },
+      },
+    }),
+  });
+  const inputProps = { bundle: renderBundle, emitAuditSnapshot: true };
 
+  const browserExecutable = resolveBrowserExecutable();
   const composition = await selectComposition({
     serveUrl,
     id: "RepoVideo",
     inputProps,
+    ...(browserExecutable ? { browserExecutable } : {}),
   });
 
   fs.mkdirSync(sheetsDir, { recursive: true });
-  const browser = await openBrowser("chrome");
+  const browser = await openBrowser("chrome", {
+    ...(browserExecutable ? { browserExecutable } : {}),
+  });
 
   try {
-    const page = await browser.newPage({
-      context: { get: () => null } as never,
-      logLevel: "warn",
-      indent: false,
-      pageIndex: 0,
-      onBrowserLog: null,
-      onLog: () => {},
-    });
-    await page.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 1 });
     const results: GateACheckOutput[] = [];
 
     for (const sceneId of targetScenes) {
@@ -88,20 +110,26 @@ async function main(): Promise<void> {
       const sheetRel = `media/contact_sheets/${sceneId}_attempt_${attemptIndex}.png`;
       const sheetAbs = path.join(sheetsDir, `${sceneId}_attempt_${attemptIndex}.png`);
 
-      // Capture primary steady-state still for VLM Gate B Contact Sheet
-      await renderStill({
-        composition,
-        serveUrl,
-        output: sheetAbs,
-        frame: sceneTiming.global_start_frame + firstSteadyLocal,
-        inputProps,
-        puppeteerInstance: browser,
-      });
-
-      const inspectFrames: Array<{ localFrame: number; mode: "steady_state" | "motion_sweep" }> = [
-        ...plan.steadyStateFrames.map((f) => ({ localFrame: f, mode: "steady_state" as const })),
-        ...plan.motionSweepFrames.map((f) => ({ localFrame: f, mode: "motion_sweep" as const })),
+      const inspectFrames: Array<{
+        localFrame: number;
+        mode: "steady_state" | "motion_sweep";
+        saveSheet: boolean;
+      }> = [
+        ...plan.steadyStateFrames.map((f, idx) => ({
+          localFrame: f,
+          mode: "steady_state" as const,
+          saveSheet: idx === 0,
+        })),
+        ...plan.motionSweepFrames.map((f) => ({
+          localFrame: f,
+          mode: "motion_sweep" as const,
+          saveSheet: false,
+        })),
       ];
+
+      if (inspectFrames.length === 0) {
+        inspectFrames.push({ localFrame: firstSteadyLocal, mode: "steady_state", saveSheet: true });
+      }
 
       for (const item of inspectFrames) {
         const globalFrame = sceneTiming.global_start_frame + item.localFrame;
@@ -110,30 +138,29 @@ async function main(): Promise<void> {
             (b) => item.localFrame >= b.local_start_frame && item.localFrame < b.local_end_frame,
           ) ?? sceneTiming.beats[0]!;
 
-        const url = `${serveUrl}?frame=${globalFrame}`;
-        await page.goto({ url, timeout: 30000 });
-        const snapshots = await page.evaluate(() => {
-          const nodes = Array.from(document.querySelectorAll("[data-audit-id]"));
-          return nodes.map((el) => {
-            const rect = el.getBoundingClientRect();
-            const style = window.getComputedStyle(el);
-            return {
-              auditId: el.getAttribute("data-audit-id") ?? "",
-              auditGroup: el.getAttribute("data-audit-group") ?? "content_card",
-              overlapPolicy: el.getAttribute("data-overlap-policy") ?? "strict_no_overlap",
-              bbox: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-              scrollWidth: el.scrollWidth,
-              clientWidth: el.clientWidth,
-              scrollHeight: el.scrollHeight,
-              clientHeight: el.clientHeight,
-              opacity: Number.parseFloat(style.opacity || "1"),
-            };
-          });
+        let snapshots: AuditElementSnapshot[] = [];
+        await renderStill({
+          composition,
+          serveUrl,
+          output: item.saveSheet ? sheetAbs : null,
+          frame: globalFrame,
+          inputProps,
+          puppeteerInstance: browser,
+          onBrowserLog: (log) => {
+            const prefix = "__REPO2VIDEO_AUDIT__";
+            if (log.text.startsWith(prefix)) {
+              try {
+                snapshots = JSON.parse(log.text.slice(prefix.length)) as AuditElementSnapshot[];
+              } catch {
+                // Ignore malformed non-audit log lines
+              }
+            }
+          },
         });
 
         diagnostics.push(
           ...evaluateFrameGeometry(
-            snapshots as AuditElementSnapshot[],
+            snapshots,
             item.localFrame,
             beat.beat_id,
             item.mode,

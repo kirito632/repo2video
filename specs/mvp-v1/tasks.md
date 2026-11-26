@@ -113,7 +113,7 @@
     - Details: Load `./render_bundle.json` + `./video.mp4` via relative static paths; highlight active Beat & `VerifiedFact` cards in real time via `resolveActiveAuditContext`; render distinct `[VERIFIED: source_code / benchmark]` vs `[AUTHOR CLAIMED: documentation]` badges + `raw_bytes_sha256` fingerprint + GitHub Permalink; display Gate A/B Contact Sheets, unified DSL diffs, `degraded` notices, and `ThreeAxisQualitySummary`.
     - Acceptance: `vite build` produces self-contained static `dist/` with zero backend calls and clean TypeScript compilation.
     - _Requirements: R2, R7, R8_
-  - [ ] 5.2 Implement `S7_RENDER_BUNDLE` stage and full `repo2video build` / `resume` / `inspect` CLI commands
+  - [x] 5.2 Implement `S7_RENDER_BUNDLE` stage and full `repo2video build` / `resume` / `inspect` CLI commands
     - Files: `repo2video/stages/s7_render_bundle.py`, `repo2video/cli/__init__.py`, `tests/test_s7_render_bundle.py`
     - Details: Assemble `07_render_bundle.json`, invoke `remotion-studio render-mp4` (muxed with `master_audio.wav`), copy static `showroom-web` build + `render_bundle.json` + `video.mp4` + `contact_sheets/*.png` into `runs/<run_id>/dist/showroom/`.
     - Acceptance: Single command `repo2video build <repo>` produces playable `dist/video.mp4` and standalone `dist/showroom/index.html`.

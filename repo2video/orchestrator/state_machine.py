@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
 from repo2video.contracts import (
@@ -11,6 +12,7 @@ from repo2video.contracts import (
     FactStore,
     GateVerificationLedger,
     NarrativeBeatScript,
+    RenderBundle,
     RepoManifest,
     StageId,
     StoryboardDSL,
@@ -36,6 +38,11 @@ from repo2video.stages.s6_verify_repair import (
     RemotionPlaywrightGateARunner,
     run_s6_verify_repair,
 )
+from repo2video.stages.s7_render_bundle import (
+    RemotionMP4Renderer,
+    VideoRendererProtocol,
+    run_s7_render_bundle,
+)
 from repo2video.tts import TTSProvider
 
 
@@ -52,6 +59,9 @@ class PipelineExecutionResult:
     timeline: TimelineContract | None = None
     storyboard: StoryboardDSL | None = None
     gate_ledger: GateVerificationLedger | None = None
+    render_bundle: RenderBundle | None = None
+    video_path: Path | None = None
+    showroom_dir: Path | None = None
     duration_seconds: float = 0.0
 
 
@@ -65,19 +75,24 @@ class OrchestratorStateMachine:
         llm: LLMClientProtocol,
         tts_provider: TTSProvider,
         gate_a_runner: GateARunnerProtocol | None = None,
+        video_renderer: VideoRendererProtocol | None = None,
+        showroom_dist_dir: Path | None = None,
     ) -> None:
         self.workspace = workspace
         self.llm = llm
         self.tts_provider = tts_provider
         self.gate_a_runner = gate_a_runner or RemotionPlaywrightGateARunner()
+        self.video_renderer = video_renderer or RemotionMP4Renderer()
+        self.showroom_dist_dir = showroom_dist_dir
 
     def run(
         self,
         target_input: str,
         *,
-        until_stage: StageId = "s4_synth_timeline",
+        until_stage: StageId = "s7_render_bundle",
         from_stage: StageId | None = None,
         max_explore_steps: int = 25,
+        skip_gate_b: bool = False,
     ) -> PipelineExecutionResult:
         state, _ = self.workspace.initialize()
         if from_stage is not None:
@@ -97,6 +112,10 @@ class OrchestratorStateMachine:
         timeline: TimelineContract | None = None
         storyboard: StoryboardDSL | None = None
         gate_ledger: GateVerificationLedger | None = None
+        render_bundle: RenderBundle | None = None
+        video_path: Path | None = None
+        showroom_dir: Path | None = None
+        verified_dsl_sha = ""
         last_completed: StageId = "s1_ingest"
 
         try:
@@ -169,7 +188,7 @@ class OrchestratorStateMachine:
                         assert script is not None
                         assert timeline is not None
                         assert storyboard is not None
-                        storyboard, gate_ledger, _ = run_s6_verify_repair(
+                        storyboard, gate_ledger, verified_dsl_sha = run_s6_verify_repair(
                             manifest,
                             fact_store,
                             script,
@@ -180,13 +199,29 @@ class OrchestratorStateMachine:
                             self.llm,
                             self.gate_a_runner,
                             trace=trace,
+                            skip_gate_b=skip_gate_b,
                         )
                         last_completed = "s6_verify_repair"
 
                     if target_rank >= STAGE_ORDER.index("s7_render_bundle"):
-                        raise NotImplementedError(
-                            f"Stage {until_stage!r} will be implemented in M4."
+                        assert manifest is not None
+                        assert fact_store is not None
+                        assert timeline is not None
+                        assert storyboard is not None
+                        assert gate_ledger is not None
+                        render_bundle, video_path, showroom_dir, _ = run_s7_render_bundle(
+                            manifest,
+                            fact_store,
+                            timeline,
+                            storyboard,
+                            gate_ledger,
+                            verified_dsl_sha,
+                            self.workspace,
+                            self.video_renderer,
+                            showroom_dist_dir=self.showroom_dist_dir,
+                            trace=trace,
                         )
+                        last_completed = "s7_render_bundle"
 
                     duration = time.monotonic() - started
                     state, _ = self.workspace.initialize()
@@ -208,6 +243,9 @@ class OrchestratorStateMachine:
                         timeline=timeline,
                         storyboard=storyboard,
                         gate_ledger=gate_ledger,
+                        render_bundle=render_bundle,
+                        video_path=video_path,
+                        showroom_dir=showroom_dir,
                         duration_seconds=duration,
                     )
                 except Exception as exc:

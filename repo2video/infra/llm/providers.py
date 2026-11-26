@@ -142,8 +142,50 @@ class OpenAIProvider(BaseSDKClient):
         except LLMError:
             raise
         except Exception as exc:
+            msg = str(exc)
+            if "Invalid schema for response_format" in msg or "oneOf" in msg:
+                return self._call_structured_json_fallback(
+                    formatted, schema, temperature=temperature
+                )
             raise LLMError(
                 f"OpenAI structured call failed: {exc}",
+                retryable=classify_retryable_exception(exc),
+            ) from exc
+
+    def _call_structured_json_fallback(
+        self,
+        formatted: list[dict[str, Any]],
+        schema: type[TModel],
+        *,
+        temperature: float,
+    ) -> TModel:
+        """Fallback for OpenAI endpoints rejecting discriminated-union `oneOf` in strict json_schema."""
+        schema_json = json.dumps(schema.model_json_schema(), ensure_ascii=False)
+        fallback_messages = [
+            *formatted,
+            {
+                "role": "user",
+                "content": (
+                    "Return ONLY a single valid JSON object strictly conforming to this JSON Schema "
+                    "(no markdown fences, no extra keys):\n"
+                    f"{schema_json}"
+                ),
+            },
+        ]
+        try:
+            resp = self._client.chat.completions.create(
+                model=self.model,
+                messages=cast(Any, fallback_messages),
+                response_format={"type": "json_object"},
+                temperature=temperature,
+            )
+            raw_content = resp.choices[0].message.content or ""
+            return parse_structured_json(raw_content, schema)
+        except LLMError:
+            raise
+        except Exception as exc:
+            raise LLMError(
+                f"OpenAI structured json_object fallback failed: {exc}",
                 retryable=classify_retryable_exception(exc),
             ) from exc
 
@@ -184,7 +226,7 @@ class GeminiProvider(BaseSDKClient):
                 {
                     "name": tool.name,
                     "description": tool.description,
-                    "parameters": tool.parameters,
+                    "parameters_json_schema": tool.parameters,
                 }
                 for tool in tools
             ]
@@ -241,7 +283,7 @@ class GeminiProvider(BaseSDKClient):
             system_instruction, contents = self._convert_messages(messages, image_paths=image_paths)
             config: dict[str, Any] = {
                 "response_mime_type": "application/json",
-                "response_schema": schema,
+                "response_json_schema": schema.model_json_schema(),
                 "temperature": temperature,
             }
             if system_instruction:
