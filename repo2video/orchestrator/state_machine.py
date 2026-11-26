@@ -12,6 +12,7 @@ from repo2video.contracts import (
     NarrativeBeatScript,
     RepoManifest,
     StageId,
+    StoryboardDSL,
     TimelineContract,
 )
 from repo2video.infra.atomic_io import atomic_write_json
@@ -28,6 +29,7 @@ from repo2video.stages.s1_ingest import run_s1_ingest
 from repo2video.stages.s2_explore_facts import run_s2_explore_facts
 from repo2video.stages.s3_plan_script import run_s3_plan_script
 from repo2video.stages.s4_synth_timeline import run_s4_synth_timeline
+from repo2video.stages.s5_compile_dsl import run_s5_compile_dsl
 from repo2video.tts import TTSProvider
 
 
@@ -42,6 +44,7 @@ class PipelineExecutionResult:
     fact_store: FactStore | None = None
     beat_script: NarrativeBeatScript | None = None
     timeline: TimelineContract | None = None
+    storyboard: StoryboardDSL | None = None
     duration_seconds: float = 0.0
 
 
@@ -83,6 +86,7 @@ class OrchestratorStateMachine:
         fact_store: FactStore | None = None
         script: NarrativeBeatScript | None = None
         timeline: TimelineContract | None = None
+        storyboard: StoryboardDSL | None = None
         last_completed: StageId = "s1_ingest"
 
         try:
@@ -123,7 +127,7 @@ class OrchestratorStateMachine:
 
                     if target_rank >= STAGE_ORDER.index("s4_synth_timeline"):
                         assert script is not None
-                        timeline, _ = run_s4_synth_timeline(
+                        timeline, timeline_sha = run_s4_synth_timeline(
                             script,
                             script_sha,
                             self.workspace,
@@ -133,8 +137,25 @@ class OrchestratorStateMachine:
                         last_completed = "s4_synth_timeline"
 
                     if target_rank >= STAGE_ORDER.index("s5_compile_dsl"):
+                        assert fact_store is not None
+                        assert script is not None
+                        assert timeline is not None
+                        storyboard, _ = run_s5_compile_dsl(
+                            fact_store,
+                            fact_sha,
+                            script,
+                            script_sha,
+                            timeline,
+                            timeline_sha,
+                            self.workspace,
+                            self.llm,
+                            trace=trace,
+                        )
+                        last_completed = "s5_compile_dsl"
+
+                    if target_rank >= STAGE_ORDER.index("s6_verify_repair"):
                         raise NotImplementedError(
-                            f"Stage {until_stage!r} will be implemented in M2-M4."
+                            f"Stage {until_stage!r} will be implemented in M3-M4."
                         )
 
                     duration = time.monotonic() - started
@@ -155,6 +176,7 @@ class OrchestratorStateMachine:
                         fact_store=fact_store,
                         beat_script=script,
                         timeline=timeline,
+                        storyboard=storyboard,
                         duration_seconds=duration,
                     )
                 except Exception as exc:

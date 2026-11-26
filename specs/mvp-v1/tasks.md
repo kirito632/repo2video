@@ -64,28 +64,28 @@
     - _Requirements: R3, R4_
   - [x] 2.6 Checkpoint — Run full Python & TS test/lint/typecheck suite and verify `resume` / `--from-stage` cache behavior on `DM-Code-Agent`
 
-- [ ] 3. Implement `S5_COMPILE_DSL`, Remotion 4+1 Scene System & Two-Layer Diagram Engine (`M2`)
-  - [ ] 3.1 Implement `S5_COMPILE_DSL` compiler with pre-render `expected_visual_entities` and non-documentation spotlight enforcement
+- [x] 3. Implement `S5_COMPILE_DSL`, Remotion 4+1 Scene System & Two-Layer Diagram Engine (`M2`)
+  - [x] 3.1 Implement `S5_COMPILE_DSL` compiler with pre-render `expected_visual_entities` and non-documentation spotlight enforcement
     - Files: `repo2video/stages/s5_compile_dsl.py`, `tests/test_s5_compile_dsl.py`
     - Details: Compile `StoryboardDSL` per scene or full script with locked `TimelineContract` `beat_id` list; run `validate_against_contracts(fact_store, timeline, script=script)` catching missing `expected_visual_entities`, static PPT violation (`>180f` without `>=2` beat steps), or prose documentation spotlighting, with up to 2 structured self-correction retries.
     - Acceptance: Unit tests covering valid compilation and automatic correction of missing `expected_visual_entities`.
     - _Requirements: R2, R5, R8_
-  - [ ] 3.2 Install Remotion & Shiki/Prism syntax highlighting in `packages/remotion-studio` and build global chrome (Canvas, Synced Caption Bar, Audit Attribute Helpers)
+  - [x] 3.2 Install Remotion & Shiki/Prism syntax highlighting in `packages/remotion-studio` and build global chrome (Canvas, Synced Caption Bar, Audit Attribute Helpers)
     - Files: `packages/remotion-studio/package.json`, `packages/remotion-studio/src/chrome/VideoCanvas.tsx`, `packages/remotion-studio/src/chrome/SyncedCaptionOverlay.tsx`, `packages/remotion-studio/src/audit/auditProps.ts`
     - Details: Standardize `data-audit-id`, `data-audit-group`, and `data-overlap-policy` helper props across every rendered primitive, card, connector, and caption; mount `master_audio.wav` once at root `<Audio>` frame 0.
     - Acceptance: `tsc --noEmit` + component unit test rendering root `<RepoVideoComposition>` with golden `RenderBundle` fixture.
     - _Requirements: R4, R5, R6_
-  - [ ] 3.3 Implement two-layer `DiagramSlotCanvas` (`Flow` / `Tree` / `Grid` containers + 5 controlled primitives + orthogonal/arc connector router)
+  - [x] 3.3 Implement two-layer `DiagramSlotCanvas` (`Flow` / `Tree` / `Grid` containers + 5 controlled primitives + orthogonal/arc connector router)
     - Files: `packages/remotion-studio/src/primitives/DiagramSlotCanvas.tsx`, `packages/remotion-studio/src/primitives/ConnectorLayer.tsx`, `packages/remotion-studio/tests/layout.test.ts`
     - Details: Render `service_node`, `queue_track`, `stack_frames`, `data_packet`, and `highlight_region` using `computeDiagramPrimitiveRects`; mark SVG connector paths with `data-audit-group="connector"` and `data-overlap-policy="allow-connector_touch"`; bind `appear | highlight | pulse | move_token | dim` animations strictly to `BeatTiming.local_start_frame..local_end_frame`.
     - Acceptance: Layout unit tests verifying zero node-to-node rectangle overlap across `flow`, `tree`, and `grid` fixtures.
     - _Requirements: R5, R6_
-  - [ ] 3.4 Implement the 4 P0 Heavy Scene Archetypes + 1 Lightweight `OutroSummaryScene` and `render-mp4` CLI
+  - [x] 3.4 Implement the 4 P0 Heavy Scene Archetypes + 1 Lightweight `OutroSummaryScene` and `render-mp4` CLI
     - Files: `packages/remotion-studio/src/scenes/HeroHookScene.tsx`, `TopologyFlowScene.tsx`, `CodeSpotlightScene.tsx`, `SplitMechanismScene.tsx`, `OutroSummaryScene.tsx`, `packages/remotion-studio/src/Root.tsx`, `packages/remotion-studio/cli/render-mp4.ts`
     - Details: Apply typography-first tokens (`DARK_ENGINEERING_THEME_V1`), smooth spring spotlight line-window panning in `CodeSpotlightScene` (displaying `[VERIFIED SOURCE]` vs `[AUTHOR CLAIMED]` badge from `VerifiedFact`), `TransitionSeries` 12-frame crossfades matching `TimelineContract`, and CLI `render-mp4 --bundle <path> --out <mp4>`.
     - Acceptance: Render a complete 60s `1920x1080@30fps` MP4 from golden fixture `RenderBundle` under sanitized `run_managed_command`.
     - _Requirements: R1, R4, R5_
-  - [ ] 3.5 Checkpoint — Verify golden MP4 output frame count, audio duration alignment, and full-stack static checks
+  - [x] 3.5 Checkpoint — Verify golden MP4 output frame count, audio duration alignment, and full-stack static checks
 
 - [ ] 4. Implement Dual-Gate Verification (`Gate A` + `Gate B`) & Deterministic Safe Fallback (`M3`: `S6`)
   - [ ] 4.1 Implement `remotion-studio verify` CLI with single warm Headless Chromium, `audit_group`/`overlap_policy` DOM geometry engine, and Contact Sheet stitcher
