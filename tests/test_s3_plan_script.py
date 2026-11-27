@@ -14,7 +14,7 @@ from repo2video.contracts import (
 )
 from repo2video.infra.llm import ScriptedLLMClient
 from repo2video.orchestrator import RunWorkspace
-from repo2video.stages.s3_plan_script import run_s3_plan_script
+from repo2video.stages.s3_plan_script import build_s3_system_prompt, run_s3_plan_script
 from repo2video.tts.normalizer import normalize_spoken_text
 
 
@@ -155,3 +155,21 @@ def test_s3_retries_unknown_fact_id_and_normalizes_spoken_text(tmp_path: Path) -
     assert script.scenes[1].beats[0].display_text == "核心入口通过 `_win_job.py` 调度"
     assert "_" not in script.scenes[1].beats[0].spoken_text
     assert "python 文件" in script.scenes[1].beats[0].spoken_text
+
+
+def test_s3_language_prompt_and_cache_fingerprint_separation(tmp_path: Path) -> None:
+    zh_prompt = build_s3_system_prompt("zh")
+    en_prompt = build_s3_system_prompt("en")
+    assert "SIMPLIFIED CHINESE" in zh_prompt
+    assert "OUTPUT LANGUAGE = ENGLISH" in en_prompt
+    assert "complete, natural, human-readable sentence" in zh_prompt
+    assert "complete, natural, human-readable sentence" in en_prompt
+
+    fs = _make_fact_store(tmp_path)
+    ws = RunWorkspace(tmp_path / "runs" / "s3_lang", run_id="s3_lang", target_input="local")
+    client = ScriptedLLMClient(
+        structured_turns=[_make_script("fact_01"), _make_script("fact_01")]
+    )
+    run_s3_plan_script(fs, "a" * 64, ws, client, language="zh")
+    run_s3_plan_script(fs, "a" * 64, ws, client, language="en")
+    assert len(client.recorded_calls) == 2

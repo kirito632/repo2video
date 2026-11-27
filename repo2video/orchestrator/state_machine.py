@@ -93,6 +93,7 @@ class OrchestratorStateMachine:
         from_stage: StageId | None = None,
         max_explore_steps: int = 25,
         skip_gate_b: bool = False,
+        language: Literal["zh", "en"] = "zh",
     ) -> PipelineExecutionResult:
         state, _ = self.workspace.initialize()
         if from_stage is not None:
@@ -122,7 +123,11 @@ class OrchestratorStateMachine:
             with TraceWriter(self.workspace.trace_path, run_id=self.workspace.run_id) as trace:
                 trace.start_run(
                     target_input,
-                    metadata={"until_stage": until_stage, "from_stage": from_stage},
+                    metadata={
+                        "until_stage": until_stage,
+                        "from_stage": from_stage,
+                        "language": language,
+                    },
                 )
                 try:
                     if target_rank >= STAGE_ORDER.index("s1_ingest"):
@@ -151,6 +156,7 @@ class OrchestratorStateMachine:
                             self.workspace,
                             self.llm,
                             trace=trace,
+                            language=language,
                         )
                         last_completed = "s3_plan_script"
 
@@ -179,6 +185,7 @@ class OrchestratorStateMachine:
                             self.workspace,
                             self.llm,
                             trace=trace,
+                            language=language,
                         )
                         last_completed = "s5_compile_dsl"
 

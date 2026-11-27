@@ -127,13 +127,22 @@ def run_init_env(
     return 0
 
 
-def _build_tts_from_args(provider: str, voice: str, speed: float) -> TTSProvider:
+def _build_tts_from_args(
+    provider: str,
+    voice: str,
+    speed: float,
+    *,
+    language: str = "zh",
+) -> TTSProvider:
     load_dotenv()
     norm = provider.strip().lower()
+    is_en = language.strip().lower() == "en"
     if norm == "mock":
-        return MockSineTTSProvider(voice=voice or "mock-zh-neural", speed=speed)
+        default_mock = "mock-en-neural" if is_en else "mock-zh-neural"
+        return MockSineTTSProvider(voice=voice or default_mock, speed=speed)
     if norm == "edge":
-        return EdgeTTSProvider(voice=voice or "zh-CN-YunxiNeural", speed=speed)
+        default_edge = "en-US-AndrewNeural" if is_en else "zh-CN-YunxiNeural"
+        return EdgeTTSProvider(voice=voice or default_edge, speed=speed)
     if norm == "openai":
         key = os.environ.get("OPENAI_API_KEY", "")
         return OpenAITTSProvider(key, voice=voice or "onyx", speed=speed)
@@ -202,6 +211,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip Gate B multimodal VLM review (auto-enabled for text-only --llm deepseek).",
     )
     build_parser_cmd.add_argument("--tts", default="edge", help="TTS provider: mock | edge | openai.")
+    build_parser_cmd.add_argument(
+        "--lang",
+        choices=("zh", "en"),
+        default="zh",
+        help="Output language for narration, subtitles, and scene copy: zh | en (default: zh).",
+    )
     build_parser_cmd.add_argument("--voice", default="", help="Override TTS voice.")
     build_parser_cmd.add_argument("--speed", type=float, default=1.0, help="TTS speed multiplier.")
 
@@ -221,6 +236,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip Gate B multimodal VLM review (auto-enabled for text-only --llm deepseek).",
     )
     resume_parser.add_argument("--tts", default="edge")
+    resume_parser.add_argument(
+        "--lang",
+        choices=("zh", "en"),
+        default="zh",
+        help="Output language for narration, subtitles, and scene copy: zh | en (default: zh).",
+    )
     resume_parser.add_argument("--voice", default="")
     resume_parser.add_argument("--speed", type=float, default=1.0)
 
@@ -377,7 +398,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         workspace = RunWorkspace(runs_dir / run_id, run_id=run_id, target_input=target_input)
         llm = _build_llm_from_args(args.llm, args.model)
-        tts = _build_tts_from_args(args.tts, args.voice, args.speed)
+        tts = _build_tts_from_args(args.tts, args.voice, args.speed, language=args.lang)
         skip_gate_b = bool(args.skip_gate_b or args.llm.strip().lower() == "deepseek")
         if args.llm.strip().lower() == "deepseek" and not args.skip_gate_b:
             print(
@@ -390,6 +411,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             until_stage=args.until_stage,
             from_stage=from_stage,
             skip_gate_b=skip_gate_b,
+            language=args.lang,
         )
         print(
             json.dumps(

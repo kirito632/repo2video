@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Literal
 
 from repo2video.contracts import (
     FactStore,
@@ -17,8 +17,34 @@ from repo2video.infra.tracing import TraceWriter
 from repo2video.tts.normalizer import NORMALIZER_VERSION, normalize_spoken_text
 
 S3_STAGE_VERSION = "1.0"
+ScriptLanguage = Literal["zh", "en"]
 
-S3_SYSTEM_PROMPT = """You are a technical video director designing a crisp 60–90 second (5–7 scenes) engineering breakdown script.
+
+def build_s3_system_prompt(language: ScriptLanguage = "zh") -> str:
+    """Build language-aware S3 system prompt with strict readable-subtitle rules."""
+    if language == "en":
+        lang_rule = (
+            "5. OUTPUT LANGUAGE = ENGLISH: Write `video_title`, every scene `title`, every beat's "
+            "`display_text` (on-screen subtitle), and every beat's `spoken_text` (TTS narration) in "
+            "natural, fluent English, preserving exact code identifiers verbatim."
+        )
+        subtitle_example = (
+            'Example: display_text="At startup, `edge_storage_recover()` scans flash sequence IDs to rebuild read and write offsets." '
+            '(complete readable sentence matching spoken_text).'
+        )
+    else:
+        lang_rule = (
+            "5. OUTPUT LANGUAGE = SIMPLIFIED CHINESE (简体中文): Write `video_title`, every scene `title`, "
+            "every beat's `display_text` (on-screen subtitle), and every beat's `spoken_text` (TTS narration) "
+            "in natural, fluent Simplified Chinese. Keep exact code identifiers, function names, file paths, "
+            "and protocol acronyms (e.g., `xQueueOverwrite`, `MQTT`, `QoS1`, `CRC`) verbatim."
+        )
+        subtitle_example = (
+            'Example: display_text="启动时，`edge_storage_recover()` 会扫描 Flash 中的序列号并重建读写位置。" '
+            "(complete readable Chinese sentence matching spoken_text)."
+        )
+
+    return f"""You are a technical video director designing a crisp 60–90 second (5–7 scenes) engineering breakdown script.
 
 STRICT RULES:
 1. Structure MUST cover all 4 sections: `hook`, `architecture`, `mechanism_deep_dive`, `summary`.
@@ -27,8 +53,16 @@ STRICT RULES:
    - Bind at least 1 valid `fact_id` from the provided FactStore;
    - Declare `narration_intent`, `visual_intent`, and >= 1 `expected_visual_entities`.
    - Never cite `documentation` facts inside `code_spotlight` or `split_mechanism`.
-   - Separate `display_text` (exact code identifiers for subtitles) from `spoken_text` (natural TTS phrasing).
-4. Respect `claim_status`: if a fact is `author_claimed`, frame it honestly as an author claim rather than a verified benchmark."""
+4. SUBTITLE (`display_text`) vs NARRATION (`spoken_text`) RULE:
+   - `display_text` is the on-screen subtitle shown to viewers at the bottom of the video. It MUST be a complete, natural, human-readable sentence that directly matches `spoken_text` in language and meaning, while keeping exact code identifiers verbatim.
+   - NEVER write `display_text` as cryptic semicolon-separated shorthand, bullet fragments, or raw code notes (e.g. NEVER write `"edge_storage_recover(); sequence IDs; dirty next slot"`).
+   - `spoken_text` is the corresponding natural TTS narration sentence (same language, phrasing symbols/underscores smoothly for speech).
+   - {subtitle_example}
+{lang_rule}
+6. Respect `claim_status`: if a fact is `author_claimed`, frame it honestly as an author claim rather than a verified benchmark."""
+
+
+S3_SYSTEM_PROMPT = build_s3_system_prompt("zh")
 
 
 def _normalize_script_beats(script: NarrativeBeatScript) -> NarrativeBeatScript:
@@ -52,6 +86,7 @@ def run_s3_plan_script(
     *,
     trace: TraceWriter | None = None,
     max_correction_turns: int = 1,
+    language: ScriptLanguage = "zh",
 ) -> tuple[NarrativeBeatScript, str]:
     """生成并校验证据绑定与口播转写后的 NarrativeBeatScript。"""
     fingerprint = StageFingerprint(
@@ -62,7 +97,8 @@ def run_s3_plan_script(
             {
                 "normalizer_version": NORMALIZER_VERSION,
                 "max_correction_turns": max_correction_turns,
-                "prompt_version": "1.0",
+                "language": language,
+                "prompt_version": "1.1",
             }
         ),
         provider=type(llm).__name__,
@@ -101,10 +137,11 @@ def run_s3_plan_script(
     ]
 
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": S3_SYSTEM_PROMPT},
+        {"role": "system", "content": build_s3_system_prompt(language)},
         {
             "role": "user",
             "content": (
+                f"Target output language: {'Simplified Chinese (简体中文)' if language == 'zh' else 'English'}.\n"
                 f"Repository: {fact_store.repo_name} — {fact_store.repo_one_liner}\n"
                 f"Verified FactStore:\n{json.dumps(facts_summary, indent=2, ensure_ascii=False)}"
             ),

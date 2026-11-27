@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Literal
 
 from repo2video.contracts import (
     FactStore,
@@ -24,7 +24,7 @@ S5_SYSTEM_PROMPT = """You are a technical motion-graphics compiler generating a 
 STRICT INVARIANTS:
 1. Scenes MUST match the exact `scene_id` order and `beat_id` list from TimelineContract. Never invent frame numbers.
 2. Allowed `archetype` values: `hero_hook`, `topology_flow`, `code_spotlight`, `split_mechanism`, `outro_summary`.
-3. `code_spotlight` and `split_mechanism` MUST cite a `primary_fact_id` whose `evidence_type` is `source_code`, `test_case`, `benchmark`, or `config` (NEVER `documentation`), and `focus_start_line..focus_end_line` MUST stay within that fact's `start_line..end_line`.
+3. `code_spotlight` and `split_mechanism` MUST cite a `primary_fact_id` whose `evidence_type` is `source_code`, `test_case`, `benchmark`, or `config` (NEVER `documentation`), and EVERY `focus_step`'s `focus_start_line..focus_end_line` MUST stay strictly within that single `primary_fact_id`'s `start_line..end_line` (even if a beat references additional secondary facts in `fact_ids`).
 4. `split_mechanism` uses two-layer `DiagramSlot`:
    - `container`: `flow` (`LR`/`TB`), `tree` (`root_id`), or `grid` (`12x8` with non-overlapping `grid_box`).
    - `primitives`: `service_node`, `queue_track`, `stack_frames`, `data_packet`, `highlight_region`.
@@ -44,6 +44,7 @@ def run_s5_compile_dsl(
     *,
     trace: TraceWriter | None = None,
     max_correction_turns: int = 2,
+    language: Literal["zh", "en"] = "zh",
 ) -> tuple[StoryboardDSL, str]:
     """编译并校验 `05_storyboard_init.json`，前置拦截缺失语义实体、静态 PPT 与文档冒充源码错误。"""
     fingerprint = StageFingerprint(
@@ -59,6 +60,7 @@ def run_s5_compile_dsl(
                 "dsl_version": "1.1",
                 "theme": "dark_engineering_v1",
                 "max_correction_turns": max_correction_turns,
+                "language": language,
             }
         ),
         provider=type(llm).__name__,
@@ -118,7 +120,10 @@ def run_s5_compile_dsl(
             "role": "user",
             "content": (
                 f"Compile StoryboardDSL for repo `{fact_store.repo_name}` (commit `{fact_store.commit_sha}`, "
-                f"verified_fact_count={sum(1 for f in fact_store.facts if f.claim_status == 'verified')}).\n\n"
+                f"verified_fact_count={sum(1 for f in fact_store.facts if f.claim_status == 'verified')}).\n"
+                f"Write scene headings, taglines, callouts, and takeaway text in "
+                f"{'Simplified Chinese (简体中文)' if language == 'zh' else 'English'} "
+                f"(keeping exact code identifiers verbatim).\n\n"
                 f"Script:\n{script.model_dump_json(indent=2)}\n\n"
                 f"TimelineContract:\n{json.dumps(timeline_summary, indent=2, ensure_ascii=False)}\n\n"
                 f"FactStore:\n{json.dumps(facts_summary, indent=2, ensure_ascii=False)}"

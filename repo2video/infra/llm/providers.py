@@ -143,7 +143,12 @@ class OpenAIProvider(BaseSDKClient):
             raise
         except Exception as exc:
             msg = str(exc)
-            if "Invalid schema for response_format" in msg or "oneOf" in msg:
+            if (
+                "Invalid schema for response_format" in msg
+                or "oneOf" in msg
+                or "json_invalid" in msg
+                or "Invalid JSON" in msg
+            ):
                 return self._call_structured_json_fallback(
                     formatted, schema, temperature=temperature
                 )

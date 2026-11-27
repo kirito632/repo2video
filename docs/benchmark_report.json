@@ -1,7 +1,7 @@
 {
   "schema_version": "1.1",
-  "generated_at": "2026-11-26T16:07:17.221665+00:00",
-  "run_count": 1,
+  "generated_at": "2026-11-27T04:24:22.449451+00:00",
+  "run_count": 2,
   "runs": [
     {
       "run_id": "dm_code_agent_m4_e2e",
@@ -117,18 +117,133 @@
         "s6_verify_repair": "0f5bc9e8ec56ea4c1d6c86fde77951f8facd17ecf1aeda85f3272771fd010a36",
         "s7_render_bundle": "e36b6d0b26108e4338afcb19adfbe65b221149b5e3a92eb615d764486979aea1"
       }
+    },
+    {
+      "run_id": "esp32_s3_edge_gateway_e2e",
+      "repo_name": "esp32-s3-edge-gateway",
+      "primary_language": "C",
+      "commit_sha": "4e9fa00d1e1814e5251dc806d96bfca7d1e9b73d",
+      "status": "completed",
+      "completed_stage_count": 7,
+      "video_duration_seconds": 52.33,
+      "total_frames": 1570,
+      "tts_beat_count": 6,
+      "tts_provider": "edge",
+      "llm_provider": "OpenAIProvider",
+      "llm_model": "gpt-5.5",
+      "quality_summary": {
+        "verified_fact_count": 8,
+        "author_claimed_fact_count": 1,
+        "fact_citation_coverage_ratio": 1.0,
+        "max_audio_sync_error_ms": 13.333,
+        "gate_a_first_pass_rate": 0.5,
+        "mean_visual_quality_score": 9.0,
+        "degraded_scene_count": 3,
+        "deterministic_entity_coverage_ratio": 1.0,
+        "mean_narrative_alignment_score": 9.0
+      },
+      "total_gate_a_runs": 15,
+      "total_gate_b_runs": 0,
+      "degraded_scene_ids": [
+        "s11",
+        "s31",
+        "s41"
+      ],
+      "stage_timings": [
+        {
+          "stage": "s1_ingest",
+          "last_completed_latency_seconds": 1.987,
+          "cache_hits": 4,
+          "estimated_cache_saved_seconds": 7.948,
+          "provider": null,
+          "model_version": null,
+          "artifact_sha256": "185f88b06079896a42f26b6162b67a5f896a8813922d07ff8cb96b2eff8f8e70"
+        },
+        {
+          "stage": "s2_explore_facts",
+          "last_completed_latency_seconds": 30.566,
+          "cache_hits": 3,
+          "estimated_cache_saved_seconds": 91.698,
+          "provider": "OpenAIProvider",
+          "model_version": "gpt-5.5",
+          "artifact_sha256": "1377721e978709b82a4b04e3f17519d3a71600d124f1a4f9a5e43e1b048af090"
+        },
+        {
+          "stage": "s3_plan_script",
+          "last_completed_latency_seconds": 32.35,
+          "cache_hits": 2,
+          "estimated_cache_saved_seconds": 64.7,
+          "provider": "OpenAIProvider",
+          "model_version": "gpt-5.5",
+          "artifact_sha256": "a9f52c3ccb3e5c1bcb37e9f922780a2df21f5ef61871b05fadbf14b3329aa048"
+        },
+        {
+          "stage": "s4_synth_timeline",
+          "last_completed_latency_seconds": 41.866,
+          "cache_hits": 2,
+          "estimated_cache_saved_seconds": 83.732,
+          "provider": "edge",
+          "model_version": "edge-tts-v1",
+          "artifact_sha256": "24b29c77b231496c41c7bac9f01f6b4fb09aaa214ff3a04d1bcce57abbb937d0"
+        },
+        {
+          "stage": "s5_compile_dsl",
+          "last_completed_latency_seconds": 183.912,
+          "cache_hits": 0,
+          "estimated_cache_saved_seconds": 0.0,
+          "provider": "OpenAIProvider",
+          "model_version": "gpt-5.5",
+          "artifact_sha256": "578095574c71eb61c84619c13e29ee3f8b7b1530704a393e65f4e4ea7ab759b8"
+        },
+        {
+          "stage": "s6_verify_repair",
+          "last_completed_latency_seconds": 301.743,
+          "cache_hits": 0,
+          "estimated_cache_saved_seconds": 0.0,
+          "provider": "OpenAIProvider",
+          "model_version": "gpt-5.5",
+          "artifact_sha256": "65dd7f83307fd6b1194f4d6e2ce516082856be5193c1e9219fec13dbaeab74f1"
+        },
+        {
+          "stage": "s7_render_bundle",
+          "last_completed_latency_seconds": 165.374,
+          "cache_hits": 0,
+          "estimated_cache_saved_seconds": 0.0,
+          "provider": "RemotionMP4Renderer",
+          "model_version": "remotion-h264",
+          "artifact_sha256": "5c959ad64aec4f522895590fb09934c2746e879a8253a7177330e6e55d95e74d"
+        }
+      ],
+      "total_computed_wall_seconds": 757.798,
+      "total_cache_hits": 11,
+      "estimated_cache_saved_seconds": 248.078,
+      "tool_call_count": 14,
+      "llm_total_tokens": null,
+      "estimated_tts_cost_usd": 0.0,
+      "has_video_mp4": true,
+      "has_showroom_index": true,
+      "artifact_manifest_hashes": {
+        "s1_ingest": "185f88b06079896a42f26b6162b67a5f896a8813922d07ff8cb96b2eff8f8e70",
+        "s2_explore_facts": "1377721e978709b82a4b04e3f17519d3a71600d124f1a4f9a5e43e1b048af090",
+        "s3_plan_script": "a9f52c3ccb3e5c1bcb37e9f922780a2df21f5ef61871b05fadbf14b3329aa048",
+        "s4_synth_timeline": "24b29c77b231496c41c7bac9f01f6b4fb09aaa214ff3a04d1bcce57abbb937d0",
+        "s5_compile_dsl": "578095574c71eb61c84619c13e29ee3f8b7b1530704a393e65f4e4ea7ab759b8",
+        "s6_verify_repair": "65dd7f83307fd6b1194f4d6e2ce516082856be5193c1e9219fec13dbaeab74f1",
+        "s7_render_bundle": "5c959ad64aec4f522895590fb09934c2746e879a8253a7177330e6e55d95e74d"
+      }
     }
   ],
   "aggregate": {
-    "completed_runs": 1,
+    "completed_runs": 2,
     "languages": [
+      "C",
       "Python"
     ],
-    "total_cache_hits": 36,
-    "total_estimated_cache_saved_seconds": 1997.189,
+    "total_cache_hits": 47,
+    "total_estimated_cache_saved_seconds": 2245.267,
     "mean_citation_coverage": 1.0,
     "mean_entity_coverage": 1.0,
-    "mean_gate_a_first_pass_rate": 0.429,
+    "mean_gate_a_first_pass_rate": 0.4645,
     "max_audio_sync_error_ms": 13.333
   }
 }
