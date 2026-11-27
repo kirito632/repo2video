@@ -24,3 +24,6 @@ packages/*/.remotion/
 runs/
 *.mp4
 !examples/**/*.mp4
+
+# AI workflow task archives
+.ai-tasks/

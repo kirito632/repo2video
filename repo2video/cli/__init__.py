@@ -16,6 +16,12 @@ from dotenv import load_dotenv
 
 from repo2video import __version__
 from repo2video.contracts import STAGE_ORDER, StageId
+from repo2video.evals import (
+    build_benchmark_scoreboard,
+    discover_run_dirs,
+    run_offline_fault_evals,
+    write_benchmark_report,
+)
 from repo2video.infra.llm import LLMClientProtocol, create_llm_client
 from repo2video.infra.repo_tools import build_repo_overview
 from repo2video.orchestrator import OrchestratorStateMachine, RunWorkspace
@@ -217,6 +223,53 @@ def build_parser() -> argparse.ArgumentParser:
     resume_parser.add_argument("--tts", default="edge")
     resume_parser.add_argument("--voice", default="")
     resume_parser.add_argument("--speed", type=float, default=1.0)
+
+    eval_parser = subparsers.add_parser(
+        "eval",
+        help="Run deterministic Track 1 fault-injection evaluation suite.",
+    )
+    eval_parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Run zero-API-key, zero-network offline fault-injection suite.",
+    )
+    eval_parser.add_argument(
+        "--case",
+        action="append",
+        default=[],
+        help="Optional fault case_id filter (repeatable).",
+    )
+    eval_parser.add_argument(
+        "--out",
+        default="",
+        help="Optional path to write JSON evaluation report.",
+    )
+
+    benchmark_parser = subparsers.add_parser(
+        "benchmark",
+        help="Generate Track 2 real-repository E2E benchmark scoreboard (Markdown & JSON).",
+    )
+    benchmark_parser.add_argument(
+        "--runs-dir",
+        default="runs",
+        help="Root directory containing completed run workspaces.",
+    )
+    benchmark_parser.add_argument(
+        "--run-id",
+        action="append",
+        default=[],
+        help="Specific run_id to include (repeatable; defaults to all runs under --runs-dir).",
+    )
+    benchmark_parser.add_argument(
+        "--out-md",
+        default="",
+        help="Optional path to write Markdown benchmark scoreboard.",
+    )
+    benchmark_parser.add_argument(
+        "--out-json",
+        default="",
+        help="Optional path to write JSON benchmark scoreboard.",
+    )
     return parser
 
 
@@ -226,6 +279,39 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "init-env":
         return run_init_env(Path(args.env_file).resolve(), provider=args.provider)
+
+    if args.command == "eval":
+        if not args.offline:
+            print(
+                "Error: specify --offline to run Track 1 deterministic fault-injection evals.",
+                file=sys.stderr,
+            )
+            return 2
+        report_path = Path(args.out).resolve() if args.out else None
+        try:
+            report = run_offline_fault_evals(
+                selected_cases=args.case or None,
+                report_path=report_path,
+            )
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(report.model_dump(mode="json"), indent=2, ensure_ascii=False))
+        return 0 if report.all_passed else 1
+
+    if args.command == "benchmark":
+        runs_dir = Path(args.runs_dir).resolve()
+        try:
+            run_dirs = discover_run_dirs(runs_dir, args.run_id or None)
+            scoreboard = build_benchmark_scoreboard(run_dirs)
+        except (FileNotFoundError, ValueError) as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+        md_path = Path(args.out_md).resolve() if args.out_md else None
+        json_path = Path(args.out_json).resolve() if args.out_json else None
+        markdown = write_benchmark_report(scoreboard, md_path=md_path, json_path=json_path)
+        print(markdown)
+        return 0
 
     if args.command == "inspect-repo":
         target = Path(args.repo_path).resolve()

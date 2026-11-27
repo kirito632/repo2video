@@ -35,3 +35,7 @@ node_modules\.bin\tsc.cmd -p packages/schema/tsconfig.json
 node_modules\.bin\tsc.cmd -p packages/remotion-studio/tsconfig.json
 node_modules\.bin\tsc.cmd -p packages/showroom-web/tsconfig.json
 ```
+
+## AI Workflow
+
+AI 结对开发流程见 [ai-workflow/CORE.md](ai-workflow/CORE.md)（闸门、红线、证据标签）；项目命令与状态契约见 [ai-workflow/MEMORY.md](ai-workflow/MEMORY.md)、[ai-workflow/STATES.md](ai-workflow/STATES.md)；基线/交付证据由 `scripts/ai_verify.py` 生成。冲突时以本文件的不变量与验证命令为准。进度主记录仍为 [specs/mvp-v1/tasks.md](specs/mvp-v1/tasks.md)。

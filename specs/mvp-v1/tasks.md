@@ -120,17 +120,17 @@
     - _Requirements: R1, R3, R4, R7_
   - [x] 5.3 Checkpoint — End-to-end build on local `D:\works\DM-Code-Agent` and inspect generated video + static showroom
 
-- [ ] 6. Build Three-Axis Quality Eval Suite, Real-Repo Benchmarks & Portfolio Polish (`M5`)
-  - [ ] 6.1 Implement Track 1 zero-API-key deterministic fault-injection eval CLI (`repo2video eval --offline`)
+- [x] 6. Build Three-Axis Quality Eval Suite, Real-Repo Benchmarks & Portfolio Polish (`M5`)
+  - [x] 6.1 Implement Track 1 zero-API-key deterministic fault-injection eval CLI (`repo2video eval --offline`)
     - Files: `repo2video/evals/fault_cases.py`, `repo2video/evals/runner.py`, `tests/test_eval_harness.py`
     - Details: Codify 6 deterministic fault cases (`hallucinated_line_range`, `readme_qps_disguised_as_code`, `unbacked_technical_scene`, `missing_expected_visual_entity`, `dom_card_collision_self_heal`, `exhausted_retries_safe_fallback`) and assert 100% deterministic interception/recovery.
     - Acceptance: `repo2video eval --offline` exits 0 in `< 30s` with zero network access and zero API keys.
     - _Requirements: R2, R6, R8_
-  - [ ] 6.2 Implement Track 2 real-repository E2E benchmark scoreboard generator (`repo2video benchmark`)
+  - [x] 6.2 Implement Track 2 real-repository E2E benchmark scoreboard generator (`repo2video benchmark`)
     - Files: `repo2video/evals/benchmark_report.py`
     - Details: Run across 3 cross-language target repositories (#1 `DM-Code-Agent` Python, #2 TypeScript library, #3 Go/Rust tool) and emit Markdown/JSON comparison tables covering all 3 quality axes, wall-clock stage latency, cache hit savings, and token/TTS cost.
     - Acceptance: Verified benchmark report committed with reproducible run manifests.
     - _Requirements: R8_
-  - [ ] 6.3 Finalize architecture documentation, security model documentation, and showcase README
+  - [x] 6.3 Finalize architecture documentation, security model documentation, and showcase README
     - Files: `README.md`, `docs/SECURITY.md`, `docs/ARCHITECTURE.md`
     - _Requirements: R1, R7, R8_
