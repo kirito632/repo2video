@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -50,8 +51,16 @@ class BenchmarkRunMetrics(BaseModel):
     total_cache_hits: int = 0
     estimated_cache_saved_seconds: float = 0.0
     tool_call_count: int = 0
+    llm_prompt_tokens: int | None = None
+    llm_completion_tokens: int | None = None
+    llm_cached_tokens: int | None = None
     llm_total_tokens: int | None = None
+    estimated_llm_cost_usd: float | None = None
     estimated_tts_cost_usd: float = 0.0
+    estimated_total_cost_usd: float | None = None
+    cumulative_tool_call_count: int = 0
+    cumulative_llm_total_tokens: int | None = None
+    cumulative_estimated_llm_cost_usd: float | None = None
     has_video_mp4: bool = False
     has_showroom_index: bool = False
     artifact_manifest_hashes: dict[str, str] = Field(default_factory=dict)
@@ -108,19 +117,93 @@ def _detect_primary_language(languages: Any) -> str:
     return max(source.items(), key=lambda item: item[1])[0]
 
 
-def _parse_trace_metrics(
-    trace_path: Path,
-) -> tuple[dict[str, float], dict[str, int], int, int | None]:
-    """Return (last_stage_latency_s, cache_hits_by_stage, tool_calls, total_tokens_or_none)."""
+@dataclass
+class _StageAttemptAccum:
+    started_at: datetime | None = None
+    tool_calls: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    cached_tokens: int = 0
+    total_tokens: int = 0
+    saw_prompt_tokens: bool = False
+    saw_completion_tokens: bool = False
+    saw_cached_tokens: bool = False
+    saw_total_tokens: bool = False
+    llm_cost_usd: float = 0.0
+    saw_llm_cost: bool = False
+
+
+@dataclass(frozen=True)
+class _TraceMetricsSummary:
+    latencies: dict[str, float]
+    cache_hits: dict[str, int]
+    effective_tool_calls: int
+    effective_prompt_tokens: int | None
+    effective_completion_tokens: int | None
+    effective_cached_tokens: int | None
+    effective_total_tokens: int | None
+    effective_llm_cost_usd: float | None
+    cumulative_tool_calls: int
+    cumulative_total_tokens: int | None
+    cumulative_llm_cost_usd: float | None
+
+
+def _non_neg_int(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int) and value >= 0:
+        return value
+    return None
+
+
+def _non_neg_float(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int | float) and value >= 0:
+        return float(value)
+    return None
+
+
+def _parse_trace_metrics(trace_path: Path) -> _TraceMetricsSummary:
+    """Parse trace.jsonl using per-stage last completed (started -> completed) windows.
+
+    Avoids double-counting discarded/failed/resumed attempts in effective single-run cost,
+    while preserving workspace cumulative totals for audit.
+    """
     latencies: dict[str, float] = {}
     cache_hits: dict[str, int] = {}
-    active_starts: dict[str, datetime] = {}
-    tool_calls = 0
-    token_sum = 0
-    saw_tokens = False
+    active_attempts: dict[str, _StageAttemptAccum] = {}
+    last_completed: dict[str, _StageAttemptAccum] = {}
+    cumulative_tool_calls = 0
+    cumulative_total_tokens = 0
+    saw_cumulative_tokens = False
+    cumulative_llm_cost_usd = 0.0
+    saw_cumulative_cost = False
+    active_stage_order: list[str] = []
 
     if not trace_path.exists():
-        return latencies, cache_hits, tool_calls, None
+        return _TraceMetricsSummary(
+            latencies=latencies,
+            cache_hits=cache_hits,
+            effective_tool_calls=0,
+            effective_prompt_tokens=None,
+            effective_completion_tokens=None,
+            effective_cached_tokens=None,
+            effective_total_tokens=None,
+            effective_llm_cost_usd=None,
+            cumulative_tool_calls=0,
+            cumulative_total_tokens=None,
+            cumulative_llm_cost_usd=None,
+        )
+
+    def _resolve_active_stage(payload_stage: Any) -> str | None:
+        if isinstance(payload_stage, str) and payload_stage in active_attempts:
+            return payload_stage
+        if active_stage_order:
+            for candidate in reversed(active_stage_order):
+                if candidate in active_attempts:
+                    return candidate
+        return None
 
     for line in trace_path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
@@ -143,22 +226,110 @@ def _parse_trace_metrics(
             ts = _parse_iso_timestamp(rec.get("timestamp"))
             if not isinstance(stage, str):
                 continue
-            if phase == "started" and ts is not None:
-                active_starts[stage] = ts
-            elif phase == "completed" and ts is not None and stage in active_starts:
-                delta = max(0.0, (ts - active_starts[stage]).total_seconds())
-                latencies[stage] = round(delta, 3)
+            if phase == "started":
+                active_attempts[stage] = _StageAttemptAccum(started_at=ts)
+                if stage in active_stage_order:
+                    active_stage_order.remove(stage)
+                active_stage_order.append(stage)
+            elif phase == "completed":
+                accum = active_attempts.pop(stage, None)
+                if stage in active_stage_order:
+                    active_stage_order.remove(stage)
+                if accum is not None:
+                    if ts is not None and accum.started_at is not None:
+                        delta = max(0.0, (ts - accum.started_at).total_seconds())
+                        latencies[stage] = round(delta, 3)
+                    last_completed[stage] = accum
             elif phase == "cache_hit":
                 cache_hits[stage] = cache_hits.get(stage, 0) + 1
         elif event == "tool_call":
-            tool_calls += 1
+            cumulative_tool_calls += 1
+            stage_key = _resolve_active_stage(payload.get("stage"))
+            if stage_key is not None:
+                active_attempts[stage_key].tool_calls += 1
         elif event == "llm_call":
-            total_tok = payload.get("total_tokens")
-            if isinstance(total_tok, int) and total_tok >= 0:
-                token_sum += total_tok
-                saw_tokens = True
+            prompt_tok = _non_neg_int(payload.get("prompt_tokens"))
+            comp_tok = _non_neg_int(payload.get("completion_tokens"))
+            cached_tok = _non_neg_int(payload.get("cached_tokens"))
+            total_tok = _non_neg_int(payload.get("total_tokens"))
+            if total_tok is None and prompt_tok is not None and comp_tok is not None:
+                total_tok = prompt_tok + comp_tok
+            cost_usd = _non_neg_float(payload.get("estimated_cost_usd"))
 
-    return latencies, cache_hits, tool_calls, (token_sum if saw_tokens else None)
+            if total_tok is not None:
+                cumulative_total_tokens += total_tok
+                saw_cumulative_tokens = True
+            if cost_usd is not None:
+                cumulative_llm_cost_usd += cost_usd
+                saw_cumulative_cost = True
+
+            stage_key = _resolve_active_stage(payload.get("stage"))
+            if stage_key is not None:
+                accum = active_attempts[stage_key]
+                if prompt_tok is not None:
+                    accum.prompt_tokens += prompt_tok
+                    accum.saw_prompt_tokens = True
+                if comp_tok is not None:
+                    accum.completion_tokens += comp_tok
+                    accum.saw_completion_tokens = True
+                if cached_tok is not None:
+                    accum.cached_tokens += cached_tok
+                    accum.saw_cached_tokens = True
+                if total_tok is not None:
+                    accum.total_tokens += total_tok
+                    accum.saw_total_tokens = True
+                if cost_usd is not None:
+                    accum.llm_cost_usd += cost_usd
+                    accum.saw_llm_cost = True
+
+    if last_completed:
+        effective_tool_calls = sum(a.tool_calls for a in last_completed.values())
+        eff_prompt = (
+            sum(a.prompt_tokens for a in last_completed.values())
+            if any(a.saw_prompt_tokens for a in last_completed.values())
+            else None
+        )
+        eff_comp = (
+            sum(a.completion_tokens for a in last_completed.values())
+            if any(a.saw_completion_tokens for a in last_completed.values())
+            else None
+        )
+        eff_cached = (
+            sum(a.cached_tokens for a in last_completed.values())
+            if any(a.saw_cached_tokens for a in last_completed.values())
+            else None
+        )
+        eff_total = (
+            sum(a.total_tokens for a in last_completed.values())
+            if any(a.saw_total_tokens for a in last_completed.values())
+            else None
+        )
+        eff_cost = (
+            round(sum(a.llm_cost_usd for a in last_completed.values()), 5)
+            if any(a.saw_llm_cost for a in last_completed.values())
+            else None
+        )
+    else:
+        effective_tool_calls = cumulative_tool_calls
+        eff_prompt = None
+        eff_comp = None
+        eff_cached = None
+        eff_total = cumulative_total_tokens if saw_cumulative_tokens else None
+        eff_cost = round(cumulative_llm_cost_usd, 5) if saw_cumulative_cost else None
+
+    return _TraceMetricsSummary(
+        latencies=latencies,
+        cache_hits=cache_hits,
+        effective_tool_calls=effective_tool_calls,
+        effective_prompt_tokens=eff_prompt,
+        effective_completion_tokens=eff_comp,
+        effective_cached_tokens=eff_cached,
+        effective_total_tokens=eff_total,
+        effective_llm_cost_usd=eff_cost,
+        cumulative_tool_calls=cumulative_tool_calls,
+        cumulative_total_tokens=cumulative_total_tokens if saw_cumulative_tokens else None,
+        cumulative_llm_cost_usd=round(cumulative_llm_cost_usd, 5) if saw_cumulative_cost else None,
+    )
 
 
 def _estimate_tts_cost_usd(
@@ -233,7 +404,9 @@ def extract_run_metrics(run_dir: Path) -> BenchmarkRunMetrics:
         [str(s) for s in degraded_raw] if isinstance(degraded_raw, list) else []
     )
 
-    latencies, cache_hits, tool_calls, llm_total_tokens = _parse_trace_metrics(run_dir / "trace.jsonl")
+    trace_metrics = _parse_trace_metrics(run_dir / "trace.jsonl")
+    latencies = trace_metrics.latencies
+    cache_hits = trace_metrics.cache_hits
 
     stage_timings: list[StageTimingMetric] = []
     artifact_manifest_hashes: dict[str, str] = {}
@@ -282,6 +455,13 @@ def extract_run_metrics(run_dir: Path) -> BenchmarkRunMetrics:
         sum(t.estimated_cache_saved_seconds for t in stage_timings), 3
     )
 
+    tts_cost = _estimate_tts_cost_usd(tts_provider, script_payload)
+    total_cost = (
+        round(trace_metrics.effective_llm_cost_usd + tts_cost, 5)
+        if trace_metrics.effective_llm_cost_usd is not None
+        else None
+    )
+
     return BenchmarkRunMetrics(
         run_id=run_id,
         repo_name=repo_name,
@@ -303,9 +483,17 @@ def extract_run_metrics(run_dir: Path) -> BenchmarkRunMetrics:
         total_computed_wall_seconds=total_computed_wall_seconds,
         total_cache_hits=total_cache_hits,
         estimated_cache_saved_seconds=estimated_cache_saved_seconds,
-        tool_call_count=tool_calls,
-        llm_total_tokens=llm_total_tokens,
-        estimated_tts_cost_usd=_estimate_tts_cost_usd(tts_provider, script_payload),
+        tool_call_count=trace_metrics.effective_tool_calls,
+        llm_prompt_tokens=trace_metrics.effective_prompt_tokens,
+        llm_completion_tokens=trace_metrics.effective_completion_tokens,
+        llm_cached_tokens=trace_metrics.effective_cached_tokens,
+        llm_total_tokens=trace_metrics.effective_total_tokens,
+        estimated_llm_cost_usd=trace_metrics.effective_llm_cost_usd,
+        estimated_tts_cost_usd=tts_cost,
+        estimated_total_cost_usd=total_cost,
+        cumulative_tool_call_count=trace_metrics.cumulative_tool_calls,
+        cumulative_llm_total_tokens=trace_metrics.cumulative_total_tokens,
+        cumulative_estimated_llm_cost_usd=trace_metrics.cumulative_llm_cost_usd,
         has_video_mp4=(run_dir / "dist" / "video.mp4").exists(),
         has_showroom_index=(run_dir / "dist" / "showroom" / "index.html").exists(),
         artifact_manifest_hashes=artifact_manifest_hashes,
@@ -386,6 +574,24 @@ def _fmt_opt(value: float | int | None, suffix: str = "") -> str:
     return f"{value}{suffix}"
 
 
+def _fmt_usd_opt(value: float | None) -> str:
+    if value is None:
+        return "n/a"
+    return f"${value:.4f}"
+
+
+def _fmt_tokens_breakdown(run: BenchmarkRunMetrics) -> str:
+    if run.llm_total_tokens is None:
+        return "n/a"
+    if (
+        run.llm_prompt_tokens is not None
+        and run.llm_completion_tokens is not None
+    ):
+        cached = run.llm_cached_tokens or 0
+        return f"{run.llm_prompt_tokens}/{run.llm_completion_tokens}/{cached} ({run.llm_total_tokens})"
+    return str(run.llm_total_tokens)
+
+
 def render_benchmark_markdown(scoreboard: BenchmarkScoreboard) -> str:
     """Render a Track 2 benchmark scoreboard into GitHub-flavored Markdown tables."""
     lines: list[str] = [
@@ -419,8 +625,8 @@ def render_benchmark_markdown(scoreboard: BenchmarkScoreboard) -> str:
             "",
             "## 2. Stage Wall-Clock Latency, Cache Savings & Cost",
             "",
-            "| Run ID | LLM Model | TTS | S1 (s) | S2 (s) | S3 (s) | S4 (s) | S5 (s) | S6 (s) | S7 (s) | Total (s) | Cache Hits | Est. Saved (s) | Tool Calls | Tokens | Est. TTS ($) |",
-            "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+            "| Run ID | LLM Model | TTS | S1 (s) | S2 (s) | S3 (s) | S4 (s) | S5 (s) | S6 (s) | S7 (s) | Total (s) | Cache Hits | Est. Saved (s) | Tool Calls | Prompt / Completion / Cached Tokens | Est. LLM ($) | Est. TTS ($) | Total Cost ($) |",
+            "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|",
         ]
     )
 
@@ -431,7 +637,8 @@ def render_benchmark_markdown(scoreboard: BenchmarkScoreboard) -> str:
             f"| `{r.run_id}` | `{r.llm_model or 'n/a'}` | `{r.tts_provider or 'n/a'}` | "
             f"{stage_cols} | {r.total_computed_wall_seconds:.2f} | {r.total_cache_hits} | "
             f"{r.estimated_cache_saved_seconds:.2f} | {r.tool_call_count} | "
-            f"{_fmt_opt(r.llm_total_tokens)} | ${r.estimated_tts_cost_usd:.4f} |"
+            f"{_fmt_tokens_breakdown(r)} | {_fmt_usd_opt(r.estimated_llm_cost_usd)} | "
+            f"${r.estimated_tts_cost_usd:.4f} | {_fmt_usd_opt(r.estimated_total_cost_usd)} |"
         )
 
     lines.extend(

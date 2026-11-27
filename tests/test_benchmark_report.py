@@ -272,3 +272,150 @@ def test_cli_benchmark_generates_md_and_json_and_handles_missing_run(
     bad_rc = main(["benchmark", "--runs-dir", str(runs_dir), "--run-id", "does_not_exist"])
     assert bad_rc == 1
     assert "Run workspace not found" in capsys.readouterr().err
+
+
+def test_benchmark_report_excludes_discarded_resume_attempts_and_renders_cost(
+    tmp_path: Path,
+) -> None:
+    runs_dir = tmp_path / "runs"
+    run_dir = _write_synthetic_run(
+        runs_dir,
+        run_id="resumed_run",
+        repo_name="DM-Code-Agent",
+        language="Python",
+        commit_sha="e" * 40,
+        gate_a_first_pass=0.85,
+        degraded=0,
+        sync_err_ms=8.0,
+    )
+    # Overwrite trace.jsonl with a failed/discarded S2 attempt + a resumed S2 attempt + S3 attempt
+    trace_events = [
+        # Discarded attempt 1 of s2_explore_facts (never completed)
+        {
+            "event": "stage_transition",
+            "timestamp": "2026-11-26T12:00:00+00:00",
+            "payload": {"stage": "s2_explore_facts", "phase": "started"},
+        },
+        {
+            "event": "tool_call",
+            "timestamp": "2026-11-26T12:00:01+00:00",
+            "payload": {"stage": "s2_explore_facts", "tool_name": "read_repo_file"},
+        },
+        {
+            "event": "llm_call",
+            "timestamp": "2026-11-26T12:00:02+00:00",
+            "payload": {
+                "stage": "s2_explore_facts",
+                "prompt_tokens": 9000,
+                "completion_tokens": 1000,
+                "cached_tokens": 0,
+                "total_tokens": 10000,
+                "estimated_cost_usd": 0.05,
+            },
+        },
+        # Completed attempt 2 of s2_explore_facts (later superseded by resume attempt 3)
+        {
+            "event": "stage_transition",
+            "timestamp": "2026-11-26T12:01:00+00:00",
+            "payload": {"stage": "s2_explore_facts", "phase": "started"},
+        },
+        {
+            "event": "llm_call",
+            "timestamp": "2026-11-26T12:01:02+00:00",
+            "payload": {
+                "stage": "s2_explore_facts",
+                "prompt_tokens": 5000,
+                "completion_tokens": 500,
+                "cached_tokens": 1000,
+                "total_tokens": 5500,
+                "estimated_cost_usd": 0.02,
+            },
+        },
+        {
+            "event": "stage_transition",
+            "timestamp": "2026-11-26T12:01:05+00:00",
+            "payload": {"stage": "s2_explore_facts", "phase": "completed"},
+        },
+        # Final resumed attempt 3 of s2_explore_facts (must be the ONLY S2 window counted)
+        {
+            "event": "stage_transition",
+            "timestamp": "2026-11-26T12:05:00+00:00",
+            "payload": {"stage": "s2_explore_facts", "phase": "started"},
+        },
+        {
+            "event": "tool_call",
+            "timestamp": "2026-11-26T12:05:01+00:00",
+            "payload": {"stage": "s2_explore_facts", "tool_name": "read_repo_file"},
+        },
+        {
+            "event": "tool_call",
+            "timestamp": "2026-11-26T12:05:02+00:00",
+            "payload": {"stage": "s2_explore_facts", "tool_name": "search_repo_files"},
+        },
+        {
+            "event": "llm_call",
+            "timestamp": "2026-11-26T12:05:03+00:00",
+            "payload": {
+                "stage": "s2_explore_facts",
+                "prompt_tokens": 2000,
+                "completion_tokens": 400,
+                "cached_tokens": 500,
+                "total_tokens": 2400,
+                "estimated_cost_usd": 0.008,
+            },
+        },
+        {
+            "event": "stage_transition",
+            "timestamp": "2026-11-26T12:05:06+00:00",
+            "payload": {"stage": "s2_explore_facts", "phase": "completed"},
+        },
+        # s3_plan_script completed window
+        {
+            "event": "stage_transition",
+            "timestamp": "2026-11-26T12:05:06+00:00",
+            "payload": {"stage": "s3_plan_script", "phase": "started"},
+        },
+        {
+            "event": "llm_call",
+            "timestamp": "2026-11-26T12:05:08+00:00",
+            "payload": {
+                "stage": "s3_plan_script",
+                "prompt_tokens": 1000,
+                "completion_tokens": 300,
+                "cached_tokens": 200,
+                "total_tokens": 1300,
+                "estimated_cost_usd": 0.004,
+            },
+        },
+        {
+            "event": "stage_transition",
+            "timestamp": "2026-11-26T12:05:10+00:00",
+            "payload": {"stage": "s3_plan_script", "phase": "completed"},
+        },
+    ]
+    (run_dir / "trace.jsonl").write_text(
+        "\n".join(json.dumps(e) for e in trace_events) + "\n",
+        encoding="utf-8",
+    )
+
+    scoreboard = build_benchmark_scoreboard([run_dir])
+    m = scoreboard.runs[0]
+    # Effective single-run metrics exclude discarded/superseded attempts
+    assert m.tool_call_count == 2
+    assert m.llm_prompt_tokens == 3000
+    assert m.llm_completion_tokens == 700
+    assert m.llm_cached_tokens == 700
+    assert m.llm_total_tokens == 3700
+    assert m.estimated_llm_cost_usd == pytest.approx(0.012)
+    assert m.estimated_total_cost_usd == pytest.approx(0.012)
+    # Cumulative audit fields retain all historical calls
+    assert m.cumulative_tool_call_count == 3
+    assert m.cumulative_llm_total_tokens == 19200
+    assert m.cumulative_estimated_llm_cost_usd == pytest.approx(0.082)
+
+    md = render_benchmark_markdown(scoreboard)
+    assert "Prompt / Completion / Cached Tokens" in md
+    assert "Est. LLM ($)" in md
+    assert "Total Cost ($)" in md
+    assert "3000/700/700 (3700)" in md
+    assert "$0.0120" in md

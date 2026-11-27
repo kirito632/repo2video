@@ -7,10 +7,15 @@ import os
 import platform
 import re
 import sys
+import threading
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO
+
+from repo2video.infra.llm.base import LLMUsage, bind_llm_usage_callback
 
 from .session import new_entry_id
 
@@ -38,6 +43,7 @@ class TraceWriter:
         self.redact = redact
         self.run_id = run_id or uuid.uuid4().hex
         self._handle: TextIO | None = None
+        self._lock = threading.RLock()
         self._started = False
         self._ended = False
         self._seq = 0
@@ -61,19 +67,50 @@ class TraceWriter:
         self.close()
 
     def open(self) -> None:
-        if self._handle is None:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self._handle = self.path.open("a", encoding="utf-8")
+        with self._lock:
+            if self._handle is None:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                self._handle = self.path.open("a", encoding="utf-8")
 
     def close(self) -> None:
-        if self._handle is not None:
-            self._handle.flush()
-            self._handle.close()
-            self._handle = None
+        with self._lock:
+            if self._handle is not None:
+                self._handle.flush()
+                self._handle.close()
+                self._handle = None
 
     @property
     def last_entry_id(self) -> str:
-        return self._last_entry_id
+        with self._lock:
+            return self._last_entry_id
+
+    @contextmanager
+    def llm_stage_scope(
+        self,
+        stage: str,
+        *,
+        parent_id: str | None = None,
+        update_head: bool = True,
+    ) -> Iterator[None]:
+        """在当前上下文自动捕获全部 LLM/VLM 调用并写入 `llm_call` 事件。"""
+
+        def _on_usage(usage: LLMUsage) -> None:
+            self.record_llm_call(
+                stage=stage,
+                call_kind=usage.call_kind or "llm",
+                model=usage.model,
+                prompt_tokens=usage.prompt_tokens,
+                completion_tokens=usage.completion_tokens,
+                cached_tokens=usage.cached_tokens,
+                total_tokens=usage.total_tokens,
+                latency_ms=usage.latency_ms,
+                estimated_cost_usd=usage.estimated_cost_usd,
+                parent_id=parent_id,
+                update_head=update_head,
+            )
+
+        with bind_llm_usage_callback(_on_usage):
+            yield
 
     def start_run(self, target_input: str, *, metadata: dict[str, Any] | None = None) -> str:
         self._started = True
@@ -133,6 +170,8 @@ class TraceWriter:
         arguments: dict[str, Any],
         observation_chars: int,
         failed: bool = False,
+        parent_id: str | None = None,
+        update_head: bool = True,
     ) -> str:
         return self.record(
             "tool_call",
@@ -144,6 +183,41 @@ class TraceWriter:
                 "observation_chars": observation_chars,
                 "failed": failed,
             },
+            parent_id=parent_id,
+            update_head=update_head,
+        )
+
+    def record_llm_call(
+        self,
+        *,
+        stage: str,
+        call_kind: str,
+        model: str,
+        prompt_tokens: int,
+        completion_tokens: int,
+        cached_tokens: int = 0,
+        total_tokens: int = 0,
+        latency_ms: float = 0.0,
+        estimated_cost_usd: float | None = None,
+        parent_id: str | None = None,
+        update_head: bool = True,
+    ) -> str:
+        resolved_total = total_tokens if total_tokens > 0 else (prompt_tokens + completion_tokens)
+        return self.record(
+            "llm_call",
+            {
+                "stage": stage,
+                "call_kind": call_kind,
+                "model": model,
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "cached_tokens": cached_tokens,
+                "total_tokens": resolved_total,
+                "latency_ms": round(latency_ms, 2),
+                "estimated_cost_usd": estimated_cost_usd,
+            },
+            parent_id=parent_id,
+            update_head=update_head,
         )
 
     def record_fact_verified(
@@ -206,25 +280,35 @@ class TraceWriter:
             },
         )
 
-    def record(self, event: str, payload: dict[str, Any]) -> str:
-        self.open()
-        assert self._handle is not None
-        self._seq += 1
-        entry_id = new_entry_id(self.run_id, self._seq)
-        sanitized_payload = self._sanitize(payload) if self.redact else payload
-        envelope = {
-            "id": entry_id,
-            "parent_id": self._last_entry_id,
-            "run_id": self.run_id,
-            "seq": self._seq,
-            "timestamp": datetime.now(UTC).isoformat(),
-            "event": event,
-            "payload": sanitized_payload,
-        }
-        self._handle.write(json.dumps(envelope, ensure_ascii=False) + "\n")
-        self._handle.flush()
-        self._last_entry_id = entry_id
-        return entry_id
+    def record(
+        self,
+        event: str,
+        payload: dict[str, Any],
+        *,
+        parent_id: str | None = None,
+        update_head: bool = True,
+    ) -> str:
+        with self._lock:
+            self.open()
+            assert self._handle is not None
+            self._seq += 1
+            entry_id = new_entry_id(self.run_id, self._seq)
+            resolved_parent = self._last_entry_id if parent_id is None else parent_id
+            sanitized_payload = self._sanitize(payload) if self.redact else payload
+            envelope = {
+                "id": entry_id,
+                "parent_id": resolved_parent,
+                "run_id": self.run_id,
+                "seq": self._seq,
+                "timestamp": datetime.now(UTC).isoformat(),
+                "event": event,
+                "payload": sanitized_payload,
+            }
+            self._handle.write(json.dumps(envelope, ensure_ascii=False) + "\n")
+            self._handle.flush()
+            if update_head:
+                self._last_entry_id = entry_id
+            return entry_id
 
     @staticmethod
     def _collect_env_secrets() -> tuple[str, ...]:

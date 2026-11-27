@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 from typing import Any
 
 from pydantic import ValidationError
@@ -171,7 +172,8 @@ def run_s2_explore_facts(
         if is_cancelled():
             raise RuntimeError("S2_EXPLORE_FACTS cancelled.")
 
-        response = llm.respond_with_tools(messages, tools, temperature=0.2)
+        with trace.llm_stage_scope("s2_explore_facts") if trace is not None else nullcontext():
+            response = llm.respond_with_tools(messages, tools, temperature=0.2)
         assistant_msg: dict[str, Any] = {"role": "assistant", "content": response.text}
         if response.tool_calls:
             assistant_msg["tool_calls"] = [

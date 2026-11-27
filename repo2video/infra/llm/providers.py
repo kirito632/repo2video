@@ -5,21 +5,27 @@ from __future__ import annotations
 import base64
 import json
 import mimetypes
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 
 from .base import (
     BaseSDKClient,
     LLMError,
     LLMResponse,
+    LLMUsage,
     TModel,
     ToolCall,
     ToolDefinition,
+    UsageCallback,
     classify_retryable_exception,
+    estimate_llm_cost_usd,
     parse_structured_json,
     parse_tool_arguments,
 )
+
+_TCallResult = TypeVar("_TCallResult")
 
 
 def _encode_image_data_url(path: Path) -> tuple[str, str]:
@@ -27,6 +33,45 @@ def _encode_image_data_url(path: Path) -> tuple[str, str]:
     media_type = mime or "image/png"
     b64 = base64.b64encode(path.read_bytes()).decode("ascii")
     return media_type, b64
+
+
+def _is_temperature_unsupported_error(exc: Exception) -> bool:
+    """Detect reasoning-model HTTP 400 errors rejecting non-default temperature."""
+    msg = str(exc).lower()
+    if "temperature" not in msg:
+        return False
+    return any(
+        token in msg
+        for token in (
+            "unsupported",
+            "not support",
+            "does not support",
+            "only the default",
+            "cannot be",
+            "invalid_value",
+            "not allowed",
+        )
+    )
+
+
+def _call_with_temperature_fallback(
+    call_fn: Callable[[dict[str, Any]], _TCallResult],
+    base_kwargs: dict[str, Any],
+    temperature: float,
+) -> _TCallResult:
+    try:
+        return call_fn({**base_kwargs, "temperature": temperature})
+    except Exception as exc:
+        if _is_temperature_unsupported_error(exc):
+            return call_fn(dict(base_kwargs))
+        raise
+
+
+def _int_attr(obj: Any, name: str) -> int:
+    val = getattr(obj, name, 0)
+    if isinstance(val, bool):
+        return 0
+    return int(val) if isinstance(val, int | float) and val > 0 else 0
 
 
 class OpenAIProvider(BaseSDKClient):
@@ -40,6 +85,7 @@ class OpenAIProvider(BaseSDKClient):
         base_url: str = "",
         timeout: int = 300,
         respond_retries: int = 2,
+        usage_callback: UsageCallback | None = None,
     ) -> None:
         from openai import OpenAI
 
@@ -49,11 +95,133 @@ class OpenAIProvider(BaseSDKClient):
             base_url=base_url,
             timeout=timeout,
             respond_retries=respond_retries,
+            usage_callback=usage_callback,
         )
         kwargs: dict[str, Any] = {"api_key": self.api_key, "timeout": self.timeout}
         if self.base_url:
             kwargs["base_url"] = self.base_url
         self._client = OpenAI(**kwargs)
+
+    @staticmethod
+    def _convert_messages(
+        messages: Sequence[dict[str, Any]],
+        *,
+        image_paths: Sequence[Path] = (),
+    ) -> list[dict[str, Any]]:
+        converted: list[dict[str, Any]] = []
+        for msg in messages:
+            role = str(msg.get("role", "user"))
+            if role == "assistant" and isinstance(msg.get("tool_calls"), list) and msg["tool_calls"]:
+                converted_calls: list[dict[str, Any]] = []
+                for idx, tc in enumerate(msg["tool_calls"]):
+                    if not isinstance(tc, dict):
+                        continue
+                    tc_id = str(tc.get("id", "") or f"call_{idx + 1}")
+                    fn_obj = tc.get("function")
+                    if tc.get("type") == "function" and isinstance(fn_obj, dict):
+                        raw_args = fn_obj.get("arguments", "{}")
+                        args_str = (
+                            raw_args
+                            if isinstance(raw_args, str)
+                            else json.dumps(raw_args or {}, ensure_ascii=False)
+                        )
+                        converted_calls.append(
+                            {
+                                "id": tc_id,
+                                "type": "function",
+                                "function": {
+                                    "name": str(fn_obj.get("name", "")),
+                                    "arguments": args_str,
+                                },
+                            }
+                        )
+                    else:
+                        raw_args = tc.get("arguments", {})
+                        args_str = (
+                            raw_args
+                            if isinstance(raw_args, str)
+                            else json.dumps(raw_args or {}, ensure_ascii=False)
+                        )
+                        converted_calls.append(
+                            {
+                                "id": tc_id,
+                                "type": "function",
+                                "function": {
+                                    "name": str(tc.get("name", "")),
+                                    "arguments": args_str,
+                                },
+                            }
+                        )
+                raw_content = msg.get("content")
+                text_content = str(raw_content) if raw_content not in (None, "") else None
+                converted.append(
+                    {
+                        "role": "assistant",
+                        "content": text_content,
+                        "tool_calls": converted_calls,
+                    }
+                )
+            elif role == "tool":
+                converted.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": str(msg.get("tool_call_id", "")),
+                        "content": str(msg.get("content", "")),
+                    }
+                )
+            else:
+                converted.append({"role": role, "content": msg.get("content", "")})
+
+        if image_paths:
+            content_parts: list[dict[str, Any]] = []
+            if converted and converted[-1].get("role") == "user":
+                last = converted.pop()
+                content_parts.append({"type": "text", "text": str(last.get("content", ""))})
+            for img in image_paths:
+                media_type, b64 = _encode_image_data_url(img)
+                content_parts.append(
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{media_type};base64,{b64}"},
+                    }
+                )
+            converted.append({"role": "user", "content": content_parts})
+        return converted
+
+    def _emit_openai_usage(
+        self,
+        response: Any,
+        *,
+        call_kind: str,
+        started: float,
+    ) -> LLMUsage | None:
+        raw_usage = getattr(response, "usage", None)
+        if raw_usage is None:
+            return None
+        prompt_tokens = _int_attr(raw_usage, "prompt_tokens")
+        completion_tokens = _int_attr(raw_usage, "completion_tokens")
+        details = getattr(raw_usage, "prompt_tokens_details", None)
+        cached_tokens = _int_attr(details, "cached_tokens") if details is not None else 0
+        if cached_tokens == 0:
+            # DeepSeek OpenAI-compatible API exposes prompt_cache_hit_tokens at top-level.
+            cached_tokens = _int_attr(raw_usage, "prompt_cache_hit_tokens")
+        total_tokens = _int_attr(raw_usage, "total_tokens") or (prompt_tokens + completion_tokens)
+        usage = LLMUsage(
+            model=self.model,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            cached_tokens=cached_tokens,
+            total_tokens=total_tokens,
+            estimated_cost_usd=estimate_llm_cost_usd(
+                self.model,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                cached_tokens=cached_tokens,
+            ),
+            latency_ms=round((time.monotonic() - started) * 1000.0, 2),
+            call_kind=call_kind,
+        )
+        return self._emit_usage(usage)
 
     def _call_with_tools(
         self,
@@ -62,7 +230,9 @@ class OpenAIProvider(BaseSDKClient):
         *,
         temperature: float,
     ) -> LLMResponse:
+        started = time.monotonic()
         try:
+            formatted = self._convert_messages(messages)
             openai_tools = [
                 {
                     "type": "function",
@@ -74,12 +244,16 @@ class OpenAIProvider(BaseSDKClient):
                 }
                 for tool in tools
             ]
-            response = self._client.chat.completions.create(
-                model=self.model,
-                messages=cast(Any, list(messages)),
-                tools=cast(Any, openai_tools),
-                temperature=temperature,
+            response = _call_with_temperature_fallback(
+                lambda kw: self._client.chat.completions.create(**kw),
+                {
+                    "model": self.model,
+                    "messages": cast(Any, formatted),
+                    "tools": cast(Any, openai_tools),
+                },
+                temperature,
             )
+            usage = self._emit_openai_usage(response, call_kind="tool", started=started)
             choice = response.choices[0].message
             text = (choice.content or "").strip()
             calls: list[ToolCall] = []
@@ -97,7 +271,7 @@ class OpenAIProvider(BaseSDKClient):
                         parse_error=err,
                     )
                 )
-            return LLMResponse(text=text, tool_calls=calls, raw=response)
+            return LLMResponse(text=text, tool_calls=calls, raw=response, usage=usage)
         except Exception as exc:
             raise LLMError(
                 f"OpenAI tool call failed: {exc}", retryable=classify_retryable_exception(exc)
@@ -111,32 +285,24 @@ class OpenAIProvider(BaseSDKClient):
         image_paths: Sequence[Path],
         temperature: float,
     ) -> TModel:
-        formatted = [dict(m) for m in messages]
-        if image_paths:
-            content_parts: list[dict[str, Any]] = []
-            if formatted and formatted[-1].get("role") == "user":
-                last = formatted.pop()
-                content_parts.append({"type": "text", "text": str(last.get("content", ""))})
-            for img in image_paths:
-                media_type, b64 = _encode_image_data_url(img)
-                content_parts.append(
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:{media_type};base64,{b64}"},
-                    }
-                )
-            formatted.append({"role": "user", "content": content_parts})
+        formatted = self._convert_messages(messages, image_paths=image_paths)
+        call_kind = "vision" if image_paths else "structured"
+        started = time.monotonic()
 
         try:
-            parsed_resp = self._client.beta.chat.completions.parse(
-                model=self.model,
-                messages=cast(Any, formatted),
-                response_format=schema,
-                temperature=temperature,
+            parsed_resp = _call_with_temperature_fallback(
+                lambda kw: self._client.beta.chat.completions.parse(**kw),
+                {
+                    "model": self.model,
+                    "messages": cast(Any, formatted),
+                    "response_format": schema,
+                },
+                temperature,
             )
+            self._emit_openai_usage(parsed_resp, call_kind=call_kind, started=started)
             parsed_obj = parsed_resp.choices[0].message.parsed
             if parsed_obj is not None:
-                return parsed_obj
+                return cast(TModel, parsed_obj)
             raw_content = parsed_resp.choices[0].message.content or ""
             return parse_structured_json(raw_content, schema)
         except LLMError:
@@ -150,7 +316,10 @@ class OpenAIProvider(BaseSDKClient):
                 or "Invalid JSON" in msg
             ):
                 return self._call_structured_json_fallback(
-                    formatted, schema, temperature=temperature
+                    formatted,
+                    schema,
+                    temperature=temperature,
+                    call_kind=f"{call_kind}_fallback",
                 )
             raise LLMError(
                 f"OpenAI structured call failed: {exc}",
@@ -163,6 +332,7 @@ class OpenAIProvider(BaseSDKClient):
         schema: type[TModel],
         *,
         temperature: float,
+        call_kind: str = "structured_fallback",
     ) -> TModel:
         """Fallback for OpenAI endpoints rejecting discriminated-union `oneOf` in strict json_schema."""
         schema_json = json.dumps(schema.model_json_schema(), ensure_ascii=False)
@@ -177,13 +347,18 @@ class OpenAIProvider(BaseSDKClient):
                 ),
             },
         ]
+        started = time.monotonic()
         try:
-            resp = self._client.chat.completions.create(
-                model=self.model,
-                messages=cast(Any, fallback_messages),
-                response_format={"type": "json_object"},
-                temperature=temperature,
+            resp = _call_with_temperature_fallback(
+                lambda kw: self._client.chat.completions.create(**kw),
+                {
+                    "model": self.model,
+                    "messages": cast(Any, fallback_messages),
+                    "response_format": {"type": "json_object"},
+                },
+                temperature,
             )
+            self._emit_openai_usage(resp, call_kind=call_kind, started=started)
             raw_content = resp.choices[0].message.content or ""
             return parse_structured_json(raw_content, schema)
         except LLMError:
@@ -206,6 +381,7 @@ class GeminiProvider(BaseSDKClient):
         base_url: str = "",
         timeout: int = 300,
         respond_retries: int = 2,
+        usage_callback: UsageCallback | None = None,
     ) -> None:
         from google import genai
 
@@ -215,8 +391,42 @@ class GeminiProvider(BaseSDKClient):
             base_url=base_url,
             timeout=timeout,
             respond_retries=respond_retries,
+            usage_callback=usage_callback,
         )
         self._client = genai.Client(api_key=self.api_key)
+
+    def _emit_gemini_usage(
+        self,
+        response: Any,
+        *,
+        call_kind: str,
+        started: float,
+    ) -> LLMUsage | None:
+        meta = getattr(response, "usage_metadata", None)
+        if meta is None:
+            return None
+        prompt_tokens = _int_attr(meta, "prompt_token_count")
+        candidates_tokens = _int_attr(meta, "candidates_token_count")
+        thoughts_tokens = _int_attr(meta, "thoughts_token_count")
+        completion_tokens = candidates_tokens + thoughts_tokens
+        cached_tokens = _int_attr(meta, "cached_content_token_count")
+        total_tokens = _int_attr(meta, "total_token_count") or (prompt_tokens + completion_tokens)
+        usage = LLMUsage(
+            model=self.model,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            cached_tokens=cached_tokens,
+            total_tokens=total_tokens,
+            estimated_cost_usd=estimate_llm_cost_usd(
+                self.model,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                cached_tokens=cached_tokens,
+            ),
+            latency_ms=round((time.monotonic() - started) * 1000.0, 2),
+            call_kind=call_kind,
+        )
+        return self._emit_usage(usage)
 
     def _call_with_tools(
         self,
@@ -225,6 +435,7 @@ class GeminiProvider(BaseSDKClient):
         *,
         temperature: float,
     ) -> LLMResponse:
+        started = time.monotonic()
         try:
             system_instruction, contents = self._convert_messages(messages, image_paths=())
             declarations = [
@@ -247,6 +458,7 @@ class GeminiProvider(BaseSDKClient):
                 contents=cast(Any, contents),
                 config=cast(Any, config),
             )
+            usage = self._emit_gemini_usage(response, call_kind="tool", started=started)
             text_parts: list[str] = []
             calls: list[ToolCall] = []
             candidates = getattr(response, "candidates", None) or []
@@ -270,7 +482,12 @@ class GeminiProvider(BaseSDKClient):
                         )
                     elif isinstance(getattr(part, "text", None), str):
                         text_parts.append(part.text)
-            return LLMResponse(text="\n".join(text_parts).strip(), tool_calls=calls, raw=response)
+            return LLMResponse(
+                text="\n".join(text_parts).strip(),
+                tool_calls=calls,
+                raw=response,
+                usage=usage,
+            )
         except Exception as exc:
             raise LLMError(
                 f"Gemini tool call failed: {exc}", retryable=classify_retryable_exception(exc)
@@ -284,6 +501,8 @@ class GeminiProvider(BaseSDKClient):
         image_paths: Sequence[Path],
         temperature: float,
     ) -> TModel:
+        call_kind = "vision" if image_paths else "structured"
+        started = time.monotonic()
         try:
             system_instruction, contents = self._convert_messages(messages, image_paths=image_paths)
             config: dict[str, Any] = {
@@ -299,6 +518,7 @@ class GeminiProvider(BaseSDKClient):
                 contents=cast(Any, contents),
                 config=cast(Any, config),
             )
+            self._emit_gemini_usage(response, call_kind=call_kind, started=started)
             raw_text = getattr(response, "text", "") or ""
             return parse_structured_json(raw_text, schema)
         except LLMError:
@@ -375,6 +595,7 @@ class ClaudeProvider(BaseSDKClient):
         base_url: str = "",
         timeout: int = 300,
         respond_retries: int = 2,
+        usage_callback: UsageCallback | None = None,
     ) -> None:
         import anthropic
 
@@ -384,11 +605,45 @@ class ClaudeProvider(BaseSDKClient):
             base_url=base_url,
             timeout=timeout,
             respond_retries=respond_retries,
+            usage_callback=usage_callback,
         )
         kwargs: dict[str, Any] = {"api_key": self.api_key, "timeout": self.timeout}
         if self.base_url:
             kwargs["base_url"] = self.base_url
         self._client = anthropic.Anthropic(**kwargs)
+
+    def _emit_claude_usage(
+        self,
+        response: Any,
+        *,
+        call_kind: str,
+        started: float,
+    ) -> LLMUsage | None:
+        raw_usage = getattr(response, "usage", None)
+        if raw_usage is None:
+            return None
+        input_tokens = _int_attr(raw_usage, "input_tokens")
+        cache_read = _int_attr(raw_usage, "cache_read_input_tokens")
+        cache_creation = _int_attr(raw_usage, "cache_creation_input_tokens")
+        prompt_tokens = input_tokens + cache_read + cache_creation
+        completion_tokens = _int_attr(raw_usage, "output_tokens")
+        total_tokens = prompt_tokens + completion_tokens
+        usage = LLMUsage(
+            model=self.model,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            cached_tokens=cache_read,
+            total_tokens=total_tokens,
+            estimated_cost_usd=estimate_llm_cost_usd(
+                self.model,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                cached_tokens=cache_read,
+            ),
+            latency_ms=round((time.monotonic() - started) * 1000.0, 2),
+            call_kind=call_kind,
+        )
+        return self._emit_usage(usage)
 
     def _call_with_tools(
         self,
@@ -397,6 +652,7 @@ class ClaudeProvider(BaseSDKClient):
         *,
         temperature: float,
     ) -> LLMResponse:
+        started = time.monotonic()
         try:
             system_msg, claude_msgs = self._convert_messages(messages, image_paths=())
             claude_tools = [
@@ -417,6 +673,7 @@ class ClaudeProvider(BaseSDKClient):
             if system_msg:
                 kwargs["system"] = system_msg
             response = self._client.messages.create(**kwargs)
+            usage = self._emit_claude_usage(response, call_kind="tool", started=started)
             text_parts: list[str] = []
             calls: list[ToolCall] = []
             for idx, block in enumerate(response.content):
@@ -434,7 +691,12 @@ class ClaudeProvider(BaseSDKClient):
                     )
                 elif isinstance(getattr(block, "text", None), str):
                     text_parts.append(block.text)
-            return LLMResponse(text="\n".join(text_parts).strip(), tool_calls=calls, raw=response)
+            return LLMResponse(
+                text="\n".join(text_parts).strip(),
+                tool_calls=calls,
+                raw=response,
+                usage=usage,
+            )
         except Exception as exc:
             raise LLMError(
                 f"Claude tool call failed: {exc}", retryable=classify_retryable_exception(exc)
@@ -448,6 +710,8 @@ class ClaudeProvider(BaseSDKClient):
         image_paths: Sequence[Path],
         temperature: float,
     ) -> TModel:
+        call_kind = "vision" if image_paths else "structured"
+        started = time.monotonic()
         try:
             system_msg, claude_msgs = self._convert_messages(messages, image_paths=image_paths)
             tool_name = "emit_structured_output"
@@ -468,6 +732,7 @@ class ClaudeProvider(BaseSDKClient):
             if system_msg:
                 kwargs["system"] = system_msg
             response = self._client.messages.create(**kwargs)
+            self._emit_claude_usage(response, call_kind=call_kind, started=started)
             for block in response.content:
                 if getattr(block, "type", "") == "tool_use":
                     payload = getattr(block, "input", {})
@@ -551,13 +816,29 @@ def create_llm_client(
     *,
     model: str = "",
     base_url: str = "",
+    usage_callback: UsageCallback | None = None,
 ) -> BaseSDKClient:
     """按 provider 标识构造客户端实例。"""
     normalized = provider.strip().lower()
     if normalized == "openai":
-        return OpenAIProvider(api_key, model=model or "gpt-4.1", base_url=base_url)
+        return OpenAIProvider(
+            api_key,
+            model=model or "gpt-4.1",
+            base_url=base_url,
+            usage_callback=usage_callback,
+        )
     if normalized == "gemini":
-        return GeminiProvider(api_key, model=model or "gemini-2.5-pro", base_url=base_url)
+        return GeminiProvider(
+            api_key,
+            model=model or "gemini-2.5-pro",
+            base_url=base_url,
+            usage_callback=usage_callback,
+        )
     if normalized in {"claude", "anthropic"}:
-        return ClaudeProvider(api_key, model=model or "claude-sonnet-4-5", base_url=base_url)
+        return ClaudeProvider(
+            api_key,
+            model=model or "claude-sonnet-4-5",
+            base_url=base_url,
+            usage_callback=usage_callback,
+        )
     raise ValueError(f"Unsupported LLM provider: {provider!r}")

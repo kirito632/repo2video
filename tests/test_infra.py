@@ -14,7 +14,20 @@ import pytest
 from pydantic import BaseModel
 
 from repo2video.infra.cancellation import CancellationToken
-from repo2video.infra.llm import LLMClientProtocol, LLMResponse, ScriptedLLMClient, ToolCall
+from repo2video.infra.llm import (
+    BaseSDKClient,
+    ClaudeProvider,
+    GeminiProvider,
+    LLMClientProtocol,
+    LLMResponse,
+    LLMUsage,
+    OpenAIProvider,
+    ScriptedLLMClient,
+    ToolCall,
+    ToolDefinition,
+    bind_llm_usage_callback,
+    estimate_llm_cost_usd,
+)
 from repo2video.infra.process_control import run_managed_command
 from repo2video.infra.repo_tools import (
     RepoAccessError,
@@ -205,3 +218,275 @@ def test_scripted_llm_client_implements_protocol() -> None:
     parsed = client.respond_structured([{"role": "user", "content": "emit"}], _SampleOutput)
     assert parsed.headline == "Zero Hallucination"
     assert parsed.score == 10
+
+
+def test_llm_pricing_and_provider_usage_parsing_and_openai_hardening() -> None:
+    from types import SimpleNamespace
+
+    # Pricing prefix matching & unknown model returns None
+    assert estimate_llm_cost_usd("gpt-4.1", prompt_tokens=1_000_000, completion_tokens=500_000, cached_tokens=200_000) == pytest.approx(5.7)
+    assert estimate_llm_cost_usd("deepseek-chat", prompt_tokens=1_000_000, completion_tokens=1_000_000, cached_tokens=500_000) == pytest.approx(1.27)
+    assert estimate_llm_cost_usd("gemini-2.5-pro", prompt_tokens=1_000_000, completion_tokens=1_000_000) == pytest.approx(11.25)
+    assert estimate_llm_cost_usd("claude-sonnet-4-5", prompt_tokens=1_000_000, completion_tokens=1_000_000, cached_tokens=500_000) == pytest.approx(16.65)
+    assert estimate_llm_cost_usd("totally-unknown-model", prompt_tokens=100, completion_tokens=50) is None
+
+    # OpenAIProvider._convert_messages normalizes internal tool_calls & tool role
+    converted = OpenAIProvider._convert_messages(
+        [
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": "hi"},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{"id": "c1", "name": "read_repo_file", "arguments": {"relative_path": "a.py"}}],
+            },
+            {"role": "tool", "tool_call_id": "c1", "name": "read_repo_file", "content": "ok"},
+        ]
+    )
+    assert converted[2]["content"] is None
+    assert converted[2]["tool_calls"] == [
+        {
+            "id": "c1",
+            "type": "function",
+            "function": {"name": "read_repo_file", "arguments": '{"relative_path": "a.py"}'},
+        }
+    ]
+    assert converted[3] == {"role": "tool", "tool_call_id": "c1", "content": "ok"}
+
+    # OpenAIProvider (with DeepSeek model prefix): temperature fallback + fallback JSON usage
+    captured_openai: list[LLMUsage] = []
+    openai_prov = OpenAIProvider.__new__(OpenAIProvider)
+    BaseSDKClient.__init__(
+        openai_prov,
+        "sk-test",
+        model="deepseek-chat",
+        respond_retries=0,
+        usage_callback=captured_openai.append,
+    )
+    assert not hasattr(openai_prov, "last_usage")
+
+    tool_calls_seen: list[dict[str, object]] = []
+
+    def _fake_create(**kwargs: object) -> object:
+        tool_calls_seen.append(dict(kwargs))
+        if "temperature" in kwargs and "tools" in kwargs:
+            raise RuntimeError("Error code: 400 - temperature is unsupported for this reasoning model")
+        if kwargs.get("response_format") == {"type": "json_object"}:
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content='{"headline":"FB","score":9}'))],
+                usage=SimpleNamespace(
+                    prompt_tokens=300,
+                    completion_tokens=100,
+                    total_tokens=400,
+                    prompt_cache_hit_tokens=150,
+                ),
+            )
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content="ok",
+                        tool_calls=[
+                            SimpleNamespace(
+                                id="call_1",
+                                function=SimpleNamespace(name="list_repo_files", arguments='{"subpath":"."}'),
+                            )
+                        ],
+                    )
+                )
+            ],
+            usage=SimpleNamespace(
+                prompt_tokens=500,
+                completion_tokens=80,
+                total_tokens=580,
+                prompt_tokens_details=SimpleNamespace(cached_tokens=200),
+            ),
+        )
+
+    def _fake_parse(**kwargs: object) -> object:
+        raise RuntimeError("Invalid schema for response_format: oneOf is not supported")
+
+    openai_prov._client = SimpleNamespace(  # type: ignore[assignment]
+        chat=SimpleNamespace(completions=SimpleNamespace(create=_fake_create)),
+        beta=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(parse=_fake_parse))),
+    )
+    resp = openai_prov.respond_with_tools(
+        [{"role": "user", "content": "go"}],
+        [ToolDefinition(name="list_repo_files", description="list", parameters={"type": "object"})],
+        temperature=0.2,
+    )
+    assert len(tool_calls_seen) == 2
+    assert "temperature" in tool_calls_seen[0]
+    assert "temperature" not in tool_calls_seen[1]
+    assert resp.usage is not None and resp.usage.cached_tokens == 200
+
+    parsed = openai_prov.respond_structured([{"role": "user", "content": "emit"}], _SampleOutput)
+    assert parsed.headline == "FB"
+    assert len(captured_openai) == 2
+    assert captured_openai[1].cached_tokens == 150
+    assert captured_openai[1].estimated_cost_usd is not None
+
+    # GeminiProvider: includes thoughts_token_count & cached_content_token_count
+    captured_gemini: list[LLMUsage] = []
+    gemini_prov = GeminiProvider.__new__(GeminiProvider)
+    BaseSDKClient.__init__(
+        gemini_prov,
+        "gem-test",
+        model="gemini-2.5-pro",
+        respond_retries=0,
+        usage_callback=captured_gemini.append,
+    )
+    gemini_prov._client = SimpleNamespace(  # type: ignore[assignment]
+        models=SimpleNamespace(
+            generate_content=lambda **kw: SimpleNamespace(
+                text='{"headline":"Gem","score":8}',
+                usage_metadata=SimpleNamespace(
+                    prompt_token_count=1000,
+                    candidates_token_count=120,
+                    thoughts_token_count=80,
+                    cached_content_token_count=400,
+                    total_token_count=1200,
+                ),
+            )
+        )
+    )
+    g_out = gemini_prov.respond_structured([{"role": "user", "content": "hi"}], _SampleOutput)
+    assert g_out.headline == "Gem"
+    assert captured_gemini[0].prompt_tokens == 1000
+    assert captured_gemini[0].completion_tokens == 200
+    assert captured_gemini[0].cached_tokens == 400
+    assert captured_gemini[0].total_tokens == 1200
+
+    # ClaudeProvider: prompt_tokens = input + cache_read + cache_creation
+    captured_claude: list[LLMUsage] = []
+    claude_prov = ClaudeProvider.__new__(ClaudeProvider)
+    BaseSDKClient.__init__(
+        claude_prov,
+        "ant-test",
+        model="claude-sonnet-4-5",
+        respond_retries=0,
+        usage_callback=captured_claude.append,
+    )
+    claude_prov._client = SimpleNamespace(  # type: ignore[assignment]
+        messages=SimpleNamespace(
+            create=lambda **kw: SimpleNamespace(
+                content=[SimpleNamespace(type="tool_use", input={"headline": "Cla", "score": 7})],
+                usage=SimpleNamespace(
+                    input_tokens=300,
+                    cache_read_input_tokens=500,
+                    cache_creation_input_tokens=200,
+                    output_tokens=150,
+                ),
+            )
+        )
+    )
+    c_out = claude_prov.respond_structured([{"role": "user", "content": "hi"}], _SampleOutput)
+    assert c_out.headline == "Cla"
+    assert captured_claude[0].prompt_tokens == 1000
+    assert captured_claude[0].cached_tokens == 500
+    assert captured_claude[0].completion_tokens == 150
+    assert captured_claude[0].total_tokens == 1150
+
+
+def test_multithreaded_usage_callback_and_trace_writer_tree_integrity(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    usage_events: list[LLMUsage] = []
+    usage_lock = threading.Lock()
+
+    def _safe_collect(u: LLMUsage) -> None:
+        with usage_lock:
+            usage_events.append(u)
+
+    turns = [
+        LLMUsage(
+            model="gpt-4.1",
+            prompt_tokens=100,
+            completion_tokens=50,
+            cached_tokens=20,
+            total_tokens=150,
+            estimated_cost_usd=0.00057,
+            latency_ms=1.0,
+        )
+        for _ in range(40)
+    ]
+    client = ScriptedLLMClient(
+        structured_turns=[{"headline": f"H{i}", "score": i % 10} for i in range(40)],
+        usage_turns=turns,
+        model="gpt-4.1",
+        usage_callback=_safe_collect,
+    )
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futs = [
+            pool.submit(client.respond_structured, [{"role": "user", "content": f"q{i}"}], _SampleOutput)
+            for i in range(40)
+        ]
+        for fut in futs:
+            fut.result()
+
+    assert len(usage_events) == 40
+    assert sum(u.total_tokens for u in usage_events) == 6000
+
+    # Concurrent TraceWriter writes + explicit parent_id branching
+    trace_file = tmp_path / "concurrent_trace.jsonl"
+    with TraceWriter(trace_file, run_id="1234567890abcdef") as writer:
+        root_id = writer.start_run("local/repo")
+        stage_id = writer.record_stage_transition(stage="s6_verify_repair", phase="started")
+
+        def _worker(worker_idx: int) -> None:
+            for j in range(5):
+                writer.record_llm_call(
+                    stage="s6_verify_repair",
+                    call_kind="structured",
+                    model="gpt-4.1",
+                    prompt_tokens=100 + worker_idx,
+                    completion_tokens=40 + j,
+                    cached_tokens=10,
+                    total_tokens=140 + worker_idx + j,
+                    latency_ms=12.5,
+                    estimated_cost_usd=0.0005,
+                    parent_id=stage_id,
+                    update_head=False,
+                )
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(_worker, range(6)))
+
+        # Mainline head must remain anchored at stage_id despite 30 concurrent branch events
+        assert writer.last_entry_id == stage_id
+        end_id = writer.record_stage_transition(stage="s6_verify_repair", phase="completed")
+
+    entries = load_session_entries(trace_file)
+    assert len(entries) == 33  # root + started + 30 llm_call + completed
+    seqs = [e["seq"] for e in entries]
+    assert seqs == list(range(1, 34))
+    llm_entries = [e for e in entries if e["event"] == "llm_call"]
+    assert len(llm_entries) == 30
+    assert all(e["parent_id"] == stage_id for e in llm_entries)
+    assert find_entry(entries, end_id)["parent_id"] == stage_id
+    assert root_id == entries[0]["id"]
+
+    # Also verify llm_stage_scope + bind_llm_usage_callback captures ScriptedLLMClient calls
+    scoped_trace = tmp_path / "scoped_trace.jsonl"
+    with TraceWriter(scoped_trace, run_id="abcdef1234567890") as writer:
+        writer.start_run("local/repo")
+        scoped_client = ScriptedLLMClient(
+            structured_turns=['{"headline": "Scoped", "score": 9}'],
+            model="gpt-4.1",
+        )
+        with writer.llm_stage_scope("s3_plan_script"):
+            scoped_client.respond_structured([{"role": "user", "content": "plan"}], _SampleOutput)
+    scoped_entries = load_session_entries(scoped_trace)
+    llm_calls = [e for e in scoped_entries if e["event"] == "llm_call"]
+    assert len(llm_calls) == 1
+    assert llm_calls[0]["payload"]["stage"] == "s3_plan_script"
+    assert llm_calls[0]["payload"]["total_tokens"] > 0
+    assert llm_calls[0]["payload"]["estimated_cost_usd"] is not None
+
+    # Verify bind_llm_usage_callback standalone reset
+    seen_ctx: list[LLMUsage] = []
+    c2 = ScriptedLLMClient(structured_turns=['{"headline": "Ctx", "score": 5}'], model="gpt-4.1")
+    with bind_llm_usage_callback(seen_ctx.append):
+        c2.respond_structured([{"role": "user", "content": "ctx"}], _SampleOutput)
+    assert len(seen_ctx) == 1

@@ -8,9 +8,12 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol, TypeVar, runtime_checkable
@@ -74,12 +77,102 @@ class ToolCall:
 
 
 @dataclass(frozen=True)
+class LLMUsage:
+    """单次底层 LLM/VLM API 调用的不可变 Token 与成本统计快照。"""
+
+    model: str
+    prompt_tokens: int
+    completion_tokens: int
+    cached_tokens: int = 0
+    total_tokens: int = 0
+    estimated_cost_usd: float | None = None
+    latency_ms: float = 0.0
+    call_kind: str = ""
+
+
+UsageCallback = Callable[[LLMUsage], None]
+
+# (model_prefix_lowercase, (input_per_1m_usd, output_per_1m_usd, cached_input_per_1m_usd))
+# 按前缀由具体到宽泛匹配，确保复用 OpenAIProvider 的 deepseek-* 等模型准确计价。
+MODEL_PRICING_PER_1M_USD: tuple[tuple[str, tuple[float, float, float]], ...] = (
+    ("gpt-4.1-mini", (0.40, 1.60, 0.10)),
+    ("gpt-4.1-nano", (0.10, 0.40, 0.025)),
+    ("gpt-4.1", (2.00, 8.00, 0.50)),
+    ("gpt-5-mini", (0.25, 2.00, 0.025)),
+    ("gpt-5-nano", (0.05, 0.40, 0.005)),
+    ("gpt-5", (1.25, 10.00, 0.125)),
+    ("deepseek-reasoner", (0.55, 2.19, 0.14)),
+    ("deepseek-", (0.27, 1.10, 0.07)),
+    ("gemini-2.5-flash", (0.30, 2.50, 0.075)),
+    ("gemini-2.5-pro", (1.25, 10.00, 0.3125)),
+    ("gemini-", (1.25, 10.00, 0.3125)),
+    ("claude-haiku-", (0.80, 4.00, 0.08)),
+    ("claude-opus-", (15.00, 75.00, 1.50)),
+    ("claude-", (3.00, 15.00, 0.30)),
+)
+
+_CURRENT_USAGE_CALLBACK: ContextVar[UsageCallback | None] = ContextVar(
+    "repo2video_current_llm_usage_callback",
+    default=None,
+)
+
+
+def estimate_llm_cost_usd(
+    model: str,
+    *,
+    prompt_tokens: int,
+    completion_tokens: int,
+    cached_tokens: int = 0,
+) -> float | None:
+    """按模型名前缀估算单次调用美元成本；未知模型返回 None 而不抛错。"""
+    normalized = model.strip().lower()
+    if not normalized:
+        return None
+    for prefix, (in_rate, out_rate, cached_rate) in MODEL_PRICING_PER_1M_USD:
+        if normalized.startswith(prefix):
+            safe_prompt = max(0, int(prompt_tokens))
+            safe_cached = min(safe_prompt, max(0, int(cached_tokens)))
+            safe_completion = max(0, int(completion_tokens))
+            uncached_prompt = safe_prompt - safe_cached
+            usd = (
+                uncached_prompt * in_rate
+                + safe_cached * cached_rate
+                + safe_completion * out_rate
+            ) / 1_000_000.0
+            return round(usd, 6)
+    return None
+
+
+@contextmanager
+def bind_llm_usage_callback(callback: UsageCallback | None) -> Iterator[None]:
+    """在当前执行上下文绑定线程安全的 LLMUsage 回调（支持并发分支通过 copy_context 继承）。"""
+    token = _CURRENT_USAGE_CALLBACK.set(callback)
+    try:
+        yield
+    finally:
+        _CURRENT_USAGE_CALLBACK.reset(token)
+
+
+def emit_llm_usage(
+    usage: LLMUsage,
+    instance_callback: UsageCallback | None = None,
+) -> None:
+    """分发不可变 LLMUsage 到实例回调与当前上下文回调（避免共享实例跨线程覆盖）。"""
+    ctx_callback = _CURRENT_USAGE_CALLBACK.get()
+    if instance_callback is not None:
+        instance_callback(usage)
+    if ctx_callback is not None and ctx_callback is not instance_callback:
+        ctx_callback(usage)
+
+
+@dataclass(frozen=True)
 class LLMResponse:
     """一次模型响应：包含可选文本与结构化工具调用列表。"""
 
     text: str = ""
     tool_calls: list[ToolCall] = field(default_factory=list)
     raw: Any = None
+    usage: LLMUsage | None = None
 
 
 @runtime_checkable
@@ -171,6 +264,7 @@ class BaseSDKClient(ABC):
         timeout: int = 300,
         respond_retries: int = 2,
         respond_retry_backoff: float = 1.0,
+        usage_callback: UsageCallback | None = None,
     ) -> None:
         if not api_key:
             raise ValueError("API key must not be empty.")
@@ -182,7 +276,13 @@ class BaseSDKClient(ABC):
         self.timeout = timeout
         self.respond_retries = respond_retries
         self.respond_retry_backoff = respond_retry_backoff
+        self.usage_callback = usage_callback
+        self._retry_lock = threading.Lock()
         self.total_respond_retries = 0
+
+    def _emit_usage(self, usage: LLMUsage) -> LLMUsage:
+        emit_llm_usage(usage, self.usage_callback)
+        return usage
 
     def _execute_with_retry(self, fn: Callable[[], TResult]) -> TResult:
         attempts = self.respond_retries + 1
@@ -193,7 +293,8 @@ class BaseSDKClient(ABC):
                 is_last = attempt == attempts - 1
                 if not exc.retryable or is_last:
                     raise
-                self.total_respond_retries += 1
+                with self._retry_lock:
+                    self.total_respond_retries += 1
                 if self.respond_retry_backoff > 0:
                     time.sleep(self.respond_retry_backoff * (2**attempt))
         raise LLMError("Exhausted retry budget.")

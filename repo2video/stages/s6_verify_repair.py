@@ -5,6 +5,7 @@ from __future__ import annotations
 import difflib
 import json
 from collections.abc import Sequence
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Protocol
 
@@ -367,9 +368,10 @@ def run_s6_verify_repair(
                 )
                 break
 
-            patched, summary = _patch_scene_for_gate_a(
-                current_scene, ga, fact_store, timeline, script, llm
-            )
+            with trace.llm_stage_scope("s6_verify_repair") if trace is not None else nullcontext():
+                patched, summary = _patch_scene_for_gate_a(
+                    current_scene, ga, fact_store, timeline, script, llm
+                )
             candidate_dsl = working_dsl.model_copy(deep=True)
             candidate_dsl.scenes[idx] = patched
             candidate_dsl.validate_against_contracts(fact_store, timeline, script=script)
@@ -396,7 +398,8 @@ def run_s6_verify_repair(
                 if latest_sheet_rel is None:
                     break
                 sheet_abs = workspace.root / latest_sheet_rel
-                verdict = _run_gate_b_review(current_scene, script, sheet_abs, llm)
+                with trace.llm_stage_scope("s6_verify_repair") if trace is not None else nullcontext():
+                    verdict = _run_gate_b_review(current_scene, script, sheet_abs, llm)
                 total_gate_b_runs += 1
                 visual_scores.append(verdict.visual_quality_score)
                 alignment_scores.append(verdict.narrative_alignment_score)
@@ -439,7 +442,8 @@ def run_s6_verify_repair(
                     )
                     break
 
-                patched_b, summary_b = _patch_scene_for_gate_b(current_scene, verdict, llm)
+                with trace.llm_stage_scope("s6_verify_repair") if trace is not None else nullcontext():
+                    patched_b, summary_b = _patch_scene_for_gate_b(current_scene, verdict, llm)
                 candidate_dsl = working_dsl.model_copy(deep=True)
                 candidate_dsl.scenes[idx] = patched_b
                 candidate_dsl.validate_against_contracts(fact_store, timeline, script=script)

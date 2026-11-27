@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 from typing import Any, Literal
 
 from repo2video.contracts import (
@@ -133,7 +134,8 @@ def run_s5_compile_dsl(
 
     last_error: Exception | None = None
     for attempt in range(max_correction_turns + 1):
-        dsl = llm.respond_structured(messages, StoryboardDSL, temperature=0.2)
+        with trace.llm_stage_scope("s5_compile_dsl") if trace is not None else nullcontext():
+            dsl = llm.respond_structured(messages, StoryboardDSL, temperature=0.2)
         try:
             dsl.validate_against_contracts(fact_store, timeline, script=script)
             entry = workspace.save_stage_artifact("s5_compile_dsl", dsl, fingerprint=fingerprint)

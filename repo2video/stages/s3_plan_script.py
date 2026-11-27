@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 from typing import Any, Literal
 
 from repo2video.contracts import (
@@ -150,7 +151,8 @@ def run_s3_plan_script(
 
     last_error: Exception | None = None
     for attempt in range(max_correction_turns + 1):
-        script = llm.respond_structured(messages, NarrativeBeatScript, temperature=0.3)
+        with trace.llm_stage_scope("s3_plan_script") if trace is not None else nullcontext():
+            script = llm.respond_structured(messages, NarrativeBeatScript, temperature=0.3)
         script = _normalize_script_beats(script)
         try:
             script.validate_against_fact_store(fact_store)
