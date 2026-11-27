@@ -1,5 +1,8 @@
 # 变更记录
 
+## v4.4（2026-11-27）
+- **验收后按需归档（回调式加载）**：新增 Workspace Skill `.agents/skills/record-change/SKILL.md` 与 Git 追踪目录 `docs/changes/`。编码与等待验收期间不加载模板、不预写正文；仅当开发者回复`验收通过`且任务属问题修复（`bugfix`）、性能优化（`perf`）或功能改动（`feature`）时，才按需读取规范生成 `docs/changes/YYYYMMDD-<slug>.md`（涵盖问题判据、排查归因、方案取舍与前后实测/行为对比，严禁估算编造数据）。`CORE.md` Step 5.5 与按需加载表同步接入单行引用。
+
 ## v4.3（2026-11-26）
 - **缺陷修复**：`AGENTS.md` 中被 PowerShell 反引号转义写入的响铃符（`0x07`）已清除；守则 6 与 MEMORY 避坑记录该陷阱。
 - **安全回滚**：开始前已脏的目标文件记录 `pre_task.patch` + `git stash create` SHA，回滚改用 `git apply -R` 反向应用 AI 补丁，禁止 `git restore`（原规程会抹掉开发者未提交修改）。

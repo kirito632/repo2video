@@ -1,4 +1,4 @@
-# AI-Workflow CORE v4.3
+# AI-Workflow CORE v4.4
 
 > 个人开发 + AI 结对。目标：**规划期消除不确定性，最少轮次一次做对，不连锁破坏其他功能**。
 > 本文件是每个任务流程与守则的**主入口**（配合 `MEMORY.md`、`STATES.md` 索引与 `pitfalls/` 命中项）；其余文件按文末「按需加载表」读取。
@@ -68,10 +68,10 @@ Step 5 交付核对         ══ 闸门 2：验收 → 验收后落盘 ══
 3. **交付说明**（有 `task.md` 则同步）：
    - 验收与影响面逐条结果 + 证据（`case_diff.md` 摘要/用例 ID）；
    - 未验证风险、`PRE_EXISTING` 与可豁免项（开发者回"接受风险：<项>"才放行，AI 记录原话，不得代写）；
-   - **验收后落盘清单**：将写入 `MEMORY.md` / `pitfalls/` 的原文、`specs/mvp-v1/tasks.md` 将回勾的任务编号；
+   - **验收后落盘清单**：将写入 `MEMORY.md` / `pitfalls/` 的原文、`specs/mvp-v1/tasks.md` 将回勾的任务编号（问题修复/功能改动另标待归档路径 `docs/changes/YYYYMMDD-<slug>.md`，不在验收前预写正文）；
    - 推荐 git 提交命令（不自动 commit/push）。
 4. **阻断条件**：`REGRESSION`、CRITICAL 未通过、未豁免的 `UNKNOWN`/`NOT_RUN`/`MANUAL`、未处理的待确认项、契约变更未同步 `STATES.md`。
-5. **验收后落盘**：开发者回"验收通过"后，AI 仅执行第 3 点清单中已给出原文的写入（`MEMORY.md`、`pitfalls/`、`specs/mvp-v1/tasks.md` 回勾），不再单开确认轮次；有 `task.md` 时状态置 `complete`。
+5. **验收后落盘**：开发者回"验收通过"后，AI 仅执行第 3 点清单中已列出的写入（`MEMORY.md`、`pitfalls/`、`specs/mvp-v1/tasks.md` 回勾），若属问题修复或功能改动则按需读取 `.agents/skills/record-change/SKILL.md` 生成 `docs/changes/YYYYMMDD-<slug>.md`，不再单开确认轮次；有 `task.md` 时状态置 `complete`。
 
 ## 二、证据标签（只用这 6 个）
 
@@ -101,7 +101,7 @@ Step 5 交付核对         ══ 闸门 2：验收 → 验收后落盘 ══
 - Pydantic 契约**新增带默认值的可选字段**（向后兼容旧产物），以及随之重新生成的 `export_schemas.py` 产物与 TS 类型；
 - prompt 措辞调整（不改输出 schema、证据规则、`<untrusted_repo_data>` 围栏）；
 - 新增测试用例；修回预期行为的 bug fix；
-- `MEMORY.md`/`pitfalls/` 内容更新（按 Step 5.5 落盘）、`STATES.md` 随代码同步。
+- `MEMORY.md`/`pitfalls/` 内容更新与 `docs/changes/` 归档（按 Step 5.5 落盘）、`STATES.md` 随代码同步。
 
 拿不准属于哪一级 → 按需批准处理。
 
@@ -138,4 +138,5 @@ Step 5 交付核对         ══ 闸门 2：验收 → 验收后落盘 ══
 | 测试结果有歧义、`case_diff.md` 出现非 PASS | `reference/evidence.md` |
 | 熔断、回滚、放弃任务 | `reference/recovery.md` |
 | 新增/修改状态机或错误码 | `STATES.md` 登记模板（复杂并发参考 `examples/STATES_EXAMPLE.md`） |
+| 开发者回复"验收通过"且属问题修复/功能改动 | `.agents/skills/record-change/SKILL.md`（归档至 `docs/changes/`） |
 | 交接 | `templates/handover_template.md` |
