@@ -44,8 +44,8 @@
     - Acceptance: 多线程并发写入 `TraceWriter` 单元测试验证 JSONL 行完整性与 `parent_id` 树结构正确；包含多次 `resume` 记录的 `trace.jsonl` 测试验证 `benchmark_report` 不重复累加作废轮次 Token，不再出现 `n/a`。
     - _Goals: O1_
 
-- [ ] 2. `S2_EXPLORE_FACTS` 上下文工程与分层压缩 (`M6`: `O2`)
-  - [ ] 2.1 实现无死锁的确定性上下文压缩器（活跃窗口去重 + 带符号行号锚点的 Observation Masking + Token Budget 阈值）
+- [x] 2. `S2_EXPLORE_FACTS` 上下文工程与分层压缩 (`M6`: `O2`)
+  - [x] 2.1 实现无死锁的确定性上下文压缩器（活跃窗口去重 + 带符号行号锚点的 Observation Masking + Token Budget 阈值）
     - Files: `repo2video/stages/s2_context_compactor.py` (new), `repo2video/infra/repo_tools.py`, `repo2video/stages/s2_explore_facts.py`, `tests/test_s2_explore_facts.py`
     - > **[设计修正]**
       > - **原设计问题**：① “重复读取去重”原定无条件拦截本轮所有已读区间，但当早期 `read_repo_file` 观测已被分层 Observation Masking 折叠（逐行源码已从上下文抹除），或宿主校验拒绝引用后提示模型 `Re-read the exact files with read_repo_file and resubmit` 时，去重器若仍拒绝返回源码会导致模型**既看不到旧观测又读不到新源码的死锁**；② `read_repo_file` 单次最多返回 250 行，而 `FactDraft` 强制跨度 `<= 80` 行，若折叠摘要只留文件首尾行号，模型在提交时无法切出合法的 `<= 80` 行函数子区间。
@@ -58,7 +58,7 @@
     - Acceptance: 离线 `ScriptedLLMClient` 测试证明：① 未折叠窗口内重复读取被拦截；② 超过软阈值触发折叠后再次读取同一文件**不会死锁**而能正常放行；③ 压缩后摘要保留精确符号行号且 100% 通过宿主 SHA-256 切片编译。
     - _Goals: O2_
 
-  - [ ] 2.2 全链路透传压缩开关并产出隔离工作区 S2 Ablation 对比实验数据
+  - [x] 2.2 全链路透传压缩开关并产出隔离工作区 S2 Ablation 对比实验数据
     - Files: `repo2video/cli/__init__.py`, `repo2video/orchestrator/state_machine.py`, `docs/benchmark_report.md`, `tests/test_cli_init_env.py`
     - > **[设计修正]**
       > - **原设计问题**：原 Files 清单漏掉了 `repo2video/orchestrator/state_machine.py`，导致 CLI 新增的 `--no-s2-compaction` 无法传入 `run_s2_explore_facts()`；且未要求 `resume` 子命令对齐该参数及实验工作区隔离。

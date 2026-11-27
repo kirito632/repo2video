@@ -30,6 +30,12 @@ from repo2video.infra.repo_tools import (
     wrap_untrusted_repo_observation,
 )
 from repo2video.infra.tracing import TraceWriter
+from repo2video.stages.s2_context_compactor import (
+    DEFAULT_HARD_CHAR_THRESHOLD,
+    DEFAULT_KEEP_RECENT_TURNS,
+    DEFAULT_SOFT_CHAR_THRESHOLD,
+    S2ContextCompactor,
+)
 
 S2_STAGE_VERSION = "1.0"
 
@@ -61,29 +67,56 @@ def _submit_tool_definition() -> ToolDefinition:
     )
 
 
-def _dispatch_readonly_tool(repo_root: str, tool_name: str, arguments: dict[str, Any]) -> str:
+_COMPACT_DISCOVERY_MAX_CHARS = 6_000
+
+
+def _truncate_discovery_output(text: str, *, max_chars: int = _COMPACT_DISCOVERY_MAX_CHARS) -> str:
+    if len(text) <= max_chars:
+        return text
+    cut = text[:max_chars].rstrip()
+    omitted = len(text) - len(cut)
+    return (
+        f"{cut}\n... ({omitted} chars omitted to preserve context budget; "
+        "narrow with subpath, glob, or a more specific pattern)"
+    )
+
+
+def _dispatch_readonly_tool(
+    repo_root: str,
+    tool_name: str,
+    arguments: dict[str, Any],
+    *,
+    compact_budgets: bool = False,
+) -> str:
     try:
         if tool_name == "list_repo_files":
-            return list_repo_files(
+            out = list_repo_files(
                 repo_root,
                 subpath=str(arguments.get("subpath", ".")),
                 glob=arguments.get("glob"),
+                max_entries=120 if compact_budgets else 300,
             )
+            return _truncate_discovery_output(out) if compact_budgets else out
         if tool_name == "search_repo_files":
-            return search_repo_files(
+            out = search_repo_files(
                 repo_root,
                 str(arguments.get("pattern", "")),
                 subpath=str(arguments.get("subpath", ".")),
                 glob=arguments.get("glob"),
                 fixed_strings=bool(arguments.get("fixed_strings", False)),
                 case_sensitive=bool(arguments.get("case_sensitive", True)),
+                context_lines=0 if compact_budgets else 1,
+                max_results=35 if compact_budgets else 200,
             )
+            return _truncate_discovery_output(out) if compact_budgets else out
         if tool_name == "outline_repo_symbols":
-            return outline_repo_symbols(
+            out = outline_repo_symbols(
                 repo_root,
                 query=str(arguments.get("query", "")),
                 subpath=str(arguments.get("subpath", ".")),
+                max_matches=30 if compact_budgets else 50,
             )
+            return _truncate_discovery_output(out) if compact_budgets else out
         if tool_name == "read_repo_file":
             line_start = int(arguments.get("line_start", 1))
             raw_end = arguments.get("line_end")
@@ -108,6 +141,10 @@ def run_s2_explore_facts(
     trace: TraceWriter | None = None,
     max_steps: int = 25,
     max_correction_turns: int = 2,
+    enable_compaction: bool = True,
+    compaction_keep_recent_turns: int = DEFAULT_KEEP_RECENT_TURNS,
+    compaction_soft_char_threshold: int = DEFAULT_SOFT_CHAR_THRESHOLD,
+    compaction_hard_char_threshold: int = DEFAULT_HARD_CHAR_THRESHOLD,
 ) -> tuple[FactStore, str]:
     """运行有界只读探索循环，由宿主确定性回填源码切片并生成 FactStore。"""
     fingerprint = StageFingerprint(
@@ -119,6 +156,7 @@ def run_s2_explore_facts(
                 "max_steps": max_steps,
                 "max_correction_turns": max_correction_turns,
                 "prompt_version": "1.0",
+                "compaction_enabled": enable_compaction,
             }
         ),
         provider=type(llm).__name__,
@@ -167,6 +205,16 @@ def run_s2_explore_facts(
         },
     ]
 
+    compactor = (
+        S2ContextCompactor(
+            keep_recent_turns=compaction_keep_recent_turns,
+            soft_char_threshold=compaction_soft_char_threshold,
+            hard_char_threshold=compaction_hard_char_threshold,
+        )
+        if enable_compaction
+        else None
+    )
+
     correction_turns = 0
     for step in range(1, max_steps + 1):
         if is_cancelled():
@@ -212,6 +260,8 @@ def run_s2_explore_facts(
                     batch = FactSubmissionBatch.model_validate(tc.arguments)
                 except ValidationError as exc:
                     correction_turns += 1
+                    if compactor is not None:
+                        compactor.notify_host_citation_rejected()
                     err_text = f"FactSubmissionBatch schema validation failed: {exc}"
                     if trace is not None:
                         trace.record_tool_call(
@@ -253,6 +303,8 @@ def run_s2_explore_facts(
 
                 if compile_errors:
                     correction_turns += 1
+                    if compactor is not None:
+                        compactor.notify_host_citation_rejected()
                     err_msg = (
                         "Host verification rejected invalid citations:\n- "
                         + "\n- ".join(compile_errors)
@@ -311,9 +363,34 @@ def run_s2_explore_facts(
                     )
                 return fact_store, entry.sha256
 
-            raw_obs = _dispatch_readonly_tool(manifest.locked_workspace_path, tc.name, tc.arguments)
-            failed = raw_obs.startswith(("ToolError:", "Error:"))
-            wrapped = wrap_untrusted_repo_observation(tc.name, raw_obs)
+            dedup_notice: str | None = None
+            if compactor is not None and tc.name == "read_repo_file":
+                try:
+                    req_start = int(tc.arguments.get("line_start", 1))
+                    raw_end = tc.arguments.get("line_end")
+                    req_end = int(raw_end) if raw_end is not None else None
+                    dedup_notice = compactor.check_duplicate_read(
+                        str(tc.arguments.get("relative_path", "")),
+                        req_start,
+                        req_end,
+                    )
+                except (TypeError, ValueError):
+                    dedup_notice = None
+
+            if dedup_notice is not None:
+                raw_obs = dedup_notice
+                failed = False
+                wrapped = dedup_notice
+            else:
+                raw_obs = _dispatch_readonly_tool(
+                    manifest.locked_workspace_path,
+                    tc.name,
+                    tc.arguments,
+                    compact_budgets=enable_compaction,
+                )
+                failed = raw_obs.startswith(("ToolError:", "Error:"))
+                wrapped = wrap_untrusted_repo_observation(tc.name, raw_obs)
+
             if trace is not None:
                 trace.record_tool_call(
                     stage="s2_explore_facts",
@@ -323,6 +400,7 @@ def run_s2_explore_facts(
                     observation_chars=len(wrapped),
                     failed=failed,
                 )
+            msg_index = len(messages)
             messages.append(
                 {
                     "role": "tool",
@@ -331,6 +409,37 @@ def run_s2_explore_facts(
                     "content": wrapped,
                 }
             )
+            if compactor is not None and dedup_notice is None:
+                compactor.register_observation(
+                    step_number=step,
+                    msg_index=msg_index,
+                    tool_name=tc.name,
+                    arguments=tc.arguments,
+                    raw_observation=raw_obs,
+                    failed=failed,
+                )
+
+        if compactor is not None:
+            report = compactor.compact_if_needed(
+                messages,
+                current_step=step,
+                max_steps=max_steps,
+            )
+            if report is not None and trace is not None:
+                trace.record(
+                    "context_compaction",
+                    {
+                        "stage": "s2_explore_facts",
+                        "step_number": step,
+                        "chars_before": report.chars_before,
+                        "chars_after": report.chars_after,
+                        "est_tokens_before": report.est_tokens_before,
+                        "est_tokens_after": report.est_tokens_after,
+                        "masked_count": report.masked_count,
+                        "dedup_hits": report.dedup_hits,
+                        "hard_convergence_injected": report.hard_convergence_injected,
+                    },
+                )
 
     raise RuntimeError(
         f"S2_EXPLORE_FACTS exhausted max_steps={max_steps} without submitting valid FactStore."

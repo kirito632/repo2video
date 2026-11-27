@@ -210,6 +210,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip Gate B multimodal VLM review (auto-enabled for text-only --llm deepseek).",
     )
+    build_parser_cmd.add_argument(
+        "--no-s2-compaction",
+        action="store_true",
+        help="Disable S2 context compaction (for A/B ablation or debugging).",
+    )
     build_parser_cmd.add_argument("--tts", default="edge", help="TTS provider: mock | edge | openai.")
     build_parser_cmd.add_argument(
         "--lang",
@@ -234,6 +239,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--skip-gate-b",
         action="store_true",
         help="Skip Gate B multimodal VLM review (auto-enabled for text-only --llm deepseek).",
+    )
+    resume_parser.add_argument(
+        "--no-s2-compaction",
+        action="store_true",
+        help="Disable S2 context compaction (for A/B ablation or debugging).",
     )
     resume_parser.add_argument("--tts", default="edge")
     resume_parser.add_argument(
@@ -412,6 +422,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             from_stage=from_stage,
             skip_gate_b=skip_gate_b,
             language=args.lang,
+            s2_compaction=not bool(args.no_s2_compaction),
         )
         print(
             json.dumps(

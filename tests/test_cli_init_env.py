@@ -62,4 +62,11 @@ def test_build_llm_deepseek_and_skip_gate_b_cli_flags(monkeypatch: pytest.Monkey
     args = parser.parse_args(["build", ".", "--llm", "deepseek", "--skip-gate-b", "--tts", "mock"])
     assert args.llm == "deepseek"
     assert args.skip_gate_b is True
+    assert args.no_s2_compaction is False
     assert args.until_stage == "s7_render_bundle"
+
+    build_no_compact = parser.parse_args(["build", ".", "--no-s2-compaction"])
+    assert build_no_compact.no_s2_compaction is True
+
+    resume_no_compact = parser.parse_args(["resume", "run_123", "--no-s2-compaction"])
+    assert resume_no_compact.no_s2_compaction is True

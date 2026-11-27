@@ -94,6 +94,7 @@ class OrchestratorStateMachine:
         max_explore_steps: int = 25,
         skip_gate_b: bool = False,
         language: Literal["zh", "en"] = "zh",
+        s2_compaction: bool = True,
     ) -> PipelineExecutionResult:
         state, _ = self.workspace.initialize()
         if from_stage is not None:
@@ -127,6 +128,7 @@ class OrchestratorStateMachine:
                         "until_stage": until_stage,
                         "from_stage": from_stage,
                         "language": language,
+                        "s2_compaction": s2_compaction,
                     },
                 )
                 try:
@@ -145,6 +147,7 @@ class OrchestratorStateMachine:
                             self.llm,
                             trace=trace,
                             max_steps=max_explore_steps,
+                            enable_compaction=s2_compaction,
                         )
                         last_completed = "s2_explore_facts"
 
