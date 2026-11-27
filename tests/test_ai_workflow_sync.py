@@ -73,3 +73,33 @@ def test_states_guard_tests_exist() -> None:
     assert refs, "STATES.md 索引缺少守护测试引用"
     missing = [rel for rel in refs if not (ROOT / rel).exists()]
     assert not missing, f"STATES.md 引用的守护测试不存在: {missing}"
+
+
+def test_specs_and_skills_markdown_clean_and_active_spec_exists() -> None:
+    specs_readme = ROOT / "specs" / "README.md"
+    assert specs_readme.exists(), "缺少 specs/README.md 活跃版本索引"
+    readme_text = _read(specs_readme)
+    match = re.search(r"\*\*Active Spec\*\*:\s*\[[^\]]+\]\(([^)]+)\)", readme_text)
+    assert match is not None, "specs/README.md 缺少 **Active Spec** 链接声明"
+
+    active_spec_path = (specs_readme.parent / match.group(1)).resolve()
+    assert active_spec_path.exists(), f"Active Spec 文件不存在: {active_spec_path}"
+    assert "**Status**: `Active`" in _read(active_spec_path), (
+        f"Active Spec 顶部未标注 **Status**: `Active`: {active_spec_path}"
+    )
+
+    plan_skill = ROOT / ".agents" / "skills" / "plan-tasks" / "SKILL.md"
+    assert plan_skill.exists(), "缺少 .agents/skills/plan-tasks/SKILL.md"
+
+    extra_md_files = [
+        *sorted((ROOT / "specs").rglob("*.md")),
+        *sorted((ROOT / ".agents").rglob("*.md")),
+    ]
+    for path in extra_md_files:
+        text = _read(path)
+        bad = [
+            f"U+{ord(ch):04X}"
+            for ch in text
+            if ord(ch) < 32 and ch not in ("\n", "\r", "\t")
+        ]
+        assert not bad, f"{path.relative_to(ROOT)} 含有控制字符: {bad}"

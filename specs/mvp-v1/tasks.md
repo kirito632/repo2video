@@ -1,5 +1,7 @@
 # Implementation Plan: repo2video MVP v1.1 (Spec Tasklist)
 
+> **Status**: `Completed (Frozen)` — M0–M5 共 24 项子任务已 100% 闭环；当前活跃演进计划见 [specs/v1.2/tasks.md](../v1.2/tasks.md)（总索引见 [specs/README.md](../README.md)）。
+
 ## Requirements & Invariants Traceability Index
 
 - **R1 (Untrusted Repo Security)**: HTTPS GitHub allowlist, `--depth 1 --no-recurse-submodules -c core.symlinks=false -c core.autocrlf=false`, symlink & size quotas, `<untrusted_repo_data>` prompt boundary, and child-process secret env scrubbing.
@@ -18,21 +20,27 @@
 - [x] 1. Establish Monorepo Foundation, Security Fence & v1.1 Contracts (`M0` + `M0.1`)
   - [x] 1.1 Initialize `uv` + `pnpm` workspace, unidirectional AST layering test (`tests/test_layering.py`), Ruff `TID251`, and strict `mypy` + `pydantic.mypy` configuration
     - Files: `pyproject.toml`, `pnpm-workspace.yaml`, `package.json`, `tsconfig.base.json`, `AGENTS.md`, `tests/test_layering.py`
+    - Acceptance: `pytest tests/test_layering.py`, `ruff check .`, and `mypy --strict` exit 0.
     - _Requirements: R1, R8_
   - [x] 1.2 Migrate & harden `infra/` process control, cooperative cancellation, atomic JSON I/O, and default child-process secret env scrubbing
     - Files: `repo2video/infra/_win_job.py`, `repo2video/infra/process_control.py`, `repo2video/infra/cancellation.py`, `repo2video/infra/atomic_io.py`
+    - Acceptance: Unit tests verifying secret env scrubbing, grandchild process-tree termination on timeout, cancellation token wakeup, and crash-safe atomic JSON writes.
     - _Requirements: R1, R3_
   - [x] 1.3 Implement hardened repository fence, GitHub HTTPS clone builder, symlink blocker, raw-byte slice SHA-256 extractor, and polyglot symbol outline tools
     - Files: `repo2video/infra/regex_engine.py`, `repo2video/infra/repo_tools.py`, `tests/test_infra.py`
+    - Acceptance: Offline tests blocking path traversal/symlinks/non-GitHub URLs and verifying exact raw-byte SHA-256 slice extraction.
     - _Requirements: R1, R2_
   - [x] 1.4 Migrate JSONL v2.1 session trace tree with automatic secret redaction and upgrade `LLMClientProtocol` (native tool calling + Pydantic structured output + multimodal vision + `ScriptedLLMClient`)
     - Files: `repo2video/infra/tracing/session.py`, `repo2video/infra/tracing/writer.py`, `repo2video/infra/llm/base.py`, `repo2video/infra/llm/providers.py`, `repo2video/infra/llm/scripted.py`
+    - Acceptance: Offline trace redaction tests and `ScriptedLLMClient` deterministic replay tests pass with zero API keys.
     - _Requirements: R3, R6, R8_
   - [x] 1.5 Implement v1.1 Pydantic contracts (`StageFingerprint`, `FactStore` with `Evidence/Interpretation/ClaimStatus`, `NarrativeBeatScript` with alignment intents, sample-accurate `TimelineContract`, two-layer `DiagramSlot` `StoryboardDSL`, and `ThreeAxisQualitySummary`)
     - Files: `repo2video/contracts/envelope.py`, `repo2video/contracts/repo_manifest.py`, `repo2video/contracts/fact_store.py`, `repo2video/contracts/beat_script.py`, `repo2video/contracts/timeline.py`, `repo2video/contracts/storyboard_dsl.py`, `repo2video/contracts/verification.py`, `repo2video/contracts/render_bundle.py`
+    - Acceptance: Contract validation tests enforcing `extra="forbid"`, `FactDraft` snippet rejection, and `<= 16.67ms` sample-to-frame sync bound.
     - _Requirements: R2, R3, R4, R5, R6, R8_
   - [x] 1.6 Implement crash-consistent `RunWorkspace` (`artifact_manifest.json` reconciliation + `--from-stage` invalidation) and cross-stack Pydantic -> JSON Schema / TypeScript generator + typography-first tokens & frontend layout solvers
     - Files: `repo2video/orchestrator/run_workspace.py`, `scripts/export_schemas.py`, `packages/schema/src/theme.ts`, `packages/remotion-studio/src/index.ts`, `packages/showroom-web/src/index.ts`, `tests/test_contracts_and_workspace.py`
+    - Acceptance: Crash reconciliation tests and `export_schemas.py --check` + `tsc` across all 3 frontend packages pass.
     - _Requirements: R3, R5, R6, R7_
   - [x] 1.7 Checkpoint — Verify `export_schemas.py --check`, `pytest`, `ruff`, `mypy --strict`, and `tsc` across all 3 frontend packages pass with zero errors
 
@@ -133,4 +141,5 @@
     - _Requirements: R8_
   - [x] 6.3 Finalize architecture documentation, security model documentation, and showcase README
     - Files: `README.md`, `docs/SECURITY.md`, `docs/ARCHITECTURE.md`
+    - Acceptance: Documentation aligns with v1.1 architecture invariants, threat model boundaries, and CLI quickstart commands.
     - _Requirements: R1, R7, R8_

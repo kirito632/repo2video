@@ -1,5 +1,8 @@
 # 变更记录
 
+## v4.5（2026-11-27）
+- **上游版本级 Task 规划规范与活跃 Spec 解耦**：新增按需加载 Workspace Skill `.agents/skills/plan-tasks/SKILL.md` 与版本索引 `specs/README.md`（声明唯一 `Active Spec`），规定 `design.md` 与 `tasks.md` 职责分离、单子任务手写文件 ≤5 个、`Track / Redlines / Verify / Depends on` 标准元数据及 `Offline Gate` vs `Live Gate` 双层验收；将 `AGENTS.md`、`CORE.md`、`MEMORY.md`、`README.md`、`templates/task_template.md` 中硬编码的 `specs/mvp-v1/tasks.md` 解耦至 `specs/README.md` 活跃版本，并在 `tests/test_ai_workflow_sync.py` 增加活跃 Spec 存在性与控制字符守护测试。
+
 ## v4.4（2026-11-27）
 - **验收后按需归档（回调式加载）**：新增 Workspace Skill `.agents/skills/record-change/SKILL.md` 与 Git 追踪目录 `docs/changes/`。编码与等待验收期间不加载模板、不预写正文；仅当开发者回复`验收通过`且任务属问题修复（`bugfix`）、性能优化（`perf`）或功能改动（`feature`）时，才按需读取规范生成 `docs/changes/YYYYMMDD-<slug>.md`（涵盖问题判据、排查归因、方案取舍与前后实测/行为对比，严禁估算编造数据）。`CORE.md` Step 5.5 与按需加载表同步接入单行引用。
 
