@@ -18,7 +18,7 @@
 - Owner: `repo2video/contracts/envelope.py`（`StageId`、`STAGE_ORDER`）；调度 `repo2video/orchestrator/state_machine.py::OrchestratorStateMachine`
 - States（阶段，顺序固定）: `s1_ingest` → `s2_explore_facts` → `s3_plan_script` → `s4_synth_timeline` → `s5_compile_dsl` → `s6_verify_repair` → `s7_render_bundle`（全 7 阶段已实现）
 - Run 状态（`RunStateManifest.status`）: `running` / `completed` / `failed` / `cancelled`
-- 并发/防重/取消/幂等: 单进程顺序执行；`CancellationToken` + `GracefulInterruptHandler` 协作取消；阶段产物由指纹保证幂等复用
+- 并发/防重/取消/幂等: 单进程顺序调度各阶段；`s4_synth_timeline` 内部经 `run_bounded_parallel(max_workers=4)` 并发合成未命中缓存 Beat 并按原始顺序拼接主音轨；`CancellationToken` + `GracefulInterruptHandler` 协作取消；阶段产物由指纹保证幂等复用
 - 恢复: 重启后 `RunWorkspace.initialize()` 对账磁盘产物与 `artifact_manifest.json`；`--from-stage X` 清除 X 及全部下游登记与产物后重算；默认 `until_stage = s7_render_bundle`（`state_machine.py` 与 CLI `--until-stage` 默认值一致）
 - 跃迁: `running` + 目标阶段全部完成 → `completed`；`running` + 阶段异常 → `failed`；`running` + token 已取消 → `cancelled`（异常继续上抛）
 - 错误码: 暂无统一错误码枚举；失败以异常上抛并写入 `trace.jsonl`。新增错误码须在此登记。

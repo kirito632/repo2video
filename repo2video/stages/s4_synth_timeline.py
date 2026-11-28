@@ -6,6 +6,7 @@ from repo2video.contracts import (
     DEFAULT_AUDIO_SAMPLE_RATE,
     AudioMixSpec,
     AudioSegmentMeta,
+    BeatScriptItem,
     NarrativeBeatScript,
     StageFingerprint,
     StageWorkspaceProtocol,
@@ -13,7 +14,7 @@ from repo2video.contracts import (
     build_timeline_contract,
 )
 from repo2video.infra.atomic_io import canonical_json_sha256
-from repo2video.infra.cancellation import is_cancelled
+from repo2video.infra.concurrency import run_bounded_parallel
 from repo2video.infra.tracing import TraceWriter
 from repo2video.tts import (
     NORMALIZER_VERSION,
@@ -73,22 +74,25 @@ def run_s4_synth_timeline(
     if trace is not None:
         trace.record_stage_transition(stage="s4_synth_timeline", phase="started")
 
+    ordered_beats = [beat for scene in script.scenes for beat in scene.beats]
+
+    def _synth_beat(beat: BeatScriptItem) -> tuple[str, AudioSegmentMeta, bool]:
+        meta, hit = synthesize_or_load_beat_audio(
+            tts_provider,
+            beat_id=beat.beat_id,
+            spoken_text=beat.spoken_text,
+            audio_dir=workspace.audio_dir,
+        )
+        return beat.beat_id, meta, hit
+
+    synth_results = run_bounded_parallel(ordered_beats, _synth_beat, max_workers=4)
+
     segments_by_beat: dict[str, AudioSegmentMeta] = {}
     beat_cache_hits = 0
-
-    for scene in script.scenes:
-        for beat in scene.beats:
-            if is_cancelled():
-                raise RuntimeError("S4_SYNTH_TIMELINE cancelled.")
-            meta, hit = synthesize_or_load_beat_audio(
-                tts_provider,
-                beat_id=beat.beat_id,
-                spoken_text=beat.spoken_text,
-                audio_dir=workspace.audio_dir,
-            )
-            if hit:
-                beat_cache_hits += 1
-            segments_by_beat[beat.beat_id] = meta
+    for beat_id, meta, hit in synth_results:
+        if hit:
+            beat_cache_hits += 1
+        segments_by_beat[beat_id] = meta
 
     timeline = build_timeline_contract(
         script,

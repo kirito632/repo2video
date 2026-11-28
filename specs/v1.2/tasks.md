@@ -101,7 +101,7 @@
     - Offline Gate: 全通过路径仅调用 1 次 `verify_scenes`；工作线程内 `CancellationToken` 取消生效单测通过；`repo2video eval --offline` 全量故障注入零回归。
     - Live Gate: 实测单仓 S6 阶段耗时从 `250–302s` 降至 `< 60s`（于 Task `4.4` Checkpoint 验证）。
 
-  - [ ] 4.2 S4 TTS 逐句有界并发合成与 EdgeTTS 瞬断指数退避重试
+  - [x] 4.2 S4 TTS 逐句有界并发合成与 EdgeTTS 瞬断指数退避重试
     - Meta: `Track: R | Redlines: #4, #6 | Verify: full | Depends on: 4.1`
     - Files: `repo2video/stages/s4_synth_timeline.py`, `repo2video/tts/edge_provider.py`, `tests/test_s4_and_orchestrator.py`, `tests/test_tts_providers.py` (+ sync: `ai-workflow/STATES.md`)
     - Spec:

@@ -5,11 +5,39 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import shutil
+import time
 from pathlib import Path
 
 from repo2video.contracts import DEFAULT_AUDIO_SAMPLE_RATE
+from repo2video.infra.cancellation import is_cancelled
 from repo2video.infra.process_control import run_managed_command
 from repo2video.tts.base import TTSProviderKind
+
+_NON_RETRYABLE_MARKERS = ("401", "403", "400", "unauthorized", "forbidden", "invalid")
+_TRANSIENT_CLASS_MARKERS = (
+    "websocket",
+    "clienterror",
+    "serverdisconnected",
+    "noaudioreceived",
+    "unexpectedresponse",
+    "timeout",
+    "connection",
+)
+
+
+def _is_transient_edge_error(exc: BaseException) -> bool:
+    if isinstance(exc, (ValueError, TypeError, KeyError)):
+        return False
+    msg_lower = str(exc).lower()
+    if any(marker in msg_lower for marker in _NON_RETRYABLE_MARKERS):
+        return False
+    if isinstance(exc, (TimeoutError, ConnectionError, OSError)):
+        return True
+    cls_name = type(exc).__name__.lower()
+    mod_name = type(exc).__module__.lower()
+    return any(
+        marker in cls_name or marker in mod_name for marker in _TRANSIENT_CLASS_MARKERS
+    )
 
 
 def _resolve_ffmpeg_bin() -> str | None:
@@ -39,12 +67,18 @@ class EdgeTTSProvider:
         voice: str = "zh-CN-YunxiNeural",
         speed: float = 1.0,
         model_version: str = "edge-tts-v1",
+        max_retries: int = 2,
+        backoff_base_seconds: float = 0.5,
     ) -> None:
         if speed <= 0:
             raise ValueError("speed must be > 0.")
+        if max_retries < 0:
+            raise ValueError("max_retries must be >= 0.")
         self.voice = voice
         self.speed = speed
         self.model_version = model_version
+        self.max_retries = max_retries
+        self.backoff_base_seconds = backoff_base_seconds
 
     def _rate_str(self) -> str:
         pct = round((self.speed - 1.0) * 100)
@@ -69,7 +103,18 @@ class EdgeTTSProvider:
             await communicate.save(str(tmp_mp3))
 
         try:
-            asyncio.run(_save_mp3())
+            for attempt in range(self.max_retries + 1):
+                try:
+                    asyncio.run(_save_mp3())
+                    break
+                except Exception as exc:
+                    if attempt >= self.max_retries or not _is_transient_edge_error(exc):
+                        raise
+                    if is_cancelled():
+                        raise RuntimeError("EdgeTTS synthesis cancelled during retry backoff.") from exc
+                    if self.backoff_base_seconds > 0:
+                        time.sleep(self.backoff_base_seconds * (2**attempt))
+
             res = run_managed_command(
                 [
                     ffmpeg_bin,

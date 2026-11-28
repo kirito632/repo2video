@@ -202,3 +202,58 @@ def test_orchestrator_s1_to_s4_resume_and_from_stage_invalidation(tmp_path: Path
     assert tts_fast.synth_call_count == 5
     assert res3.timeline is not None
     assert res3.timeline.total_audio_samples < res1.timeline.total_audio_samples
+
+
+def test_s4_parallel_synthesis_matches_serial_sha256_and_propagates_cancellation(
+    tmp_path: Path,
+) -> None:
+    import pytest
+
+    from repo2video.infra.atomic_io import sha256_bytes, sha256_text
+    from repo2video.infra.cancellation import (
+        CancellationToken,
+        reset_current_token,
+        set_current_token,
+    )
+    from repo2video.infra.concurrency import OperationCancelledError
+    from repo2video.stages.s4_synth_timeline import run_s4_synth_timeline
+    from repo2video.tts import mix_master_audio_wav, synthesize_or_load_beat_audio
+
+    script = _scripted_client().respond_structured([], NarrativeBeatScript)
+    script_sha = sha256_text(script.model_dump_json())
+
+    # 1. Serial baseline
+    serial_ws = RunWorkspace(tmp_path / "runs" / "s4_serial", run_id="s4_serial", target_input="local")
+    serial_tts = MockSineTTSProvider(speed=1.0)
+    serial_segs = {
+        b.beat_id: synthesize_or_load_beat_audio(
+            serial_tts, beat_id=b.beat_id, spoken_text=b.spoken_text, audio_dir=serial_ws.audio_dir
+        )[0]
+        for s in script.scenes
+        for b in s.beats
+    }
+    from repo2video.contracts import build_timeline_contract
+
+    serial_tl = build_timeline_contract(script, serial_segs)
+    serial_wav = serial_ws.root / serial_tl.master_audio_rel_path
+    mix_master_audio_wav(serial_tl, serial_ws.root, serial_wav)
+
+    # 2. Parallel S4 run
+    par_ws = RunWorkspace(tmp_path / "runs" / "s4_par", run_id="s4_par", target_input="local")
+    par_tts = MockSineTTSProvider(speed=1.0)
+    par_tl, _ = run_s4_synth_timeline(script, script_sha, par_ws, par_tts)
+    par_wav = par_ws.root / par_tl.master_audio_rel_path
+
+    assert par_tl.max_abs_sync_error_ms <= MAX_THEORETICAL_SYNC_ERROR_MS + 0.01
+    assert sha256_bytes(par_wav.read_bytes()) == sha256_bytes(serial_wav.read_bytes())
+
+    # 3. CancellationToken propagation short-circuits S4
+    cancel_ws = RunWorkspace(tmp_path / "runs" / "s4_cancel", run_id="s4_cancel", target_input="local")
+    token = CancellationToken()
+    token.cancel("user abort")
+    handle = set_current_token(token)
+    try:
+        with pytest.raises(OperationCancelledError):
+            run_s4_synth_timeline(script, script_sha, cancel_ws, MockSineTTSProvider())
+    finally:
+        reset_current_token(handle)
