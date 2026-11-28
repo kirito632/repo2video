@@ -200,7 +200,8 @@ def _patch_scene_for_gate_b(
             "role": "system",
             "content": (
                 "You are refining a single SceneSpec after Gate B multimodal visual + narrative alignment review. "
-                "Preserve scene_id, beat_ids, and valid fact_ids while addressing the VLM's visual/semantic guidance."
+                "Preserve scene_id, beat_ids, valid fact_ids, and expected_visual_entities / represented_entities "
+                "while addressing the VLM's visual/semantic guidance."
             ),
         },
         {
@@ -538,26 +539,50 @@ def run_s6_verify_repair(
                     return _patch_scene_for_gate_b(states[sid_w].current_scene, verdict_w, llm)
 
             patched_b_list = run_bounded_parallel(to_repair_b, _repair_b_worker, max_workers=4)
+            valid_b_items: list[tuple[str, VLMReviewVerdict, SceneSpec, str]] = []
             recheck_ids: list[str] = []
-            for (sid, _), (patched_b, _) in zip(to_repair_b, patched_b_list, strict=True):
-                state = states[sid]
-                candidate_dsl = working_dsl.model_copy(deep=True)
-                candidate_dsl.scenes[state.index] = patched_b
-                candidate_dsl.validate_against_contracts(fact_store, timeline, script=script)
-                working_dsl.scenes[state.index] = patched_b
-                recheck_ids.append(sid)
-
-            recheck_map = gate_a_runner.verify_scenes(
-                _build_bundle(working_dsl),
-                recheck_ids,
-                attempt_index=100 + b_try,
-                workspace_root=workspace.root,
-            )
-            total_gate_a_runs += 1
-
             for (sid, verdict), (patched_b, summary_b) in zip(
                 to_repair_b, patched_b_list, strict=True
             ):
+                state = states[sid]
+                candidate_dsl = working_dsl.model_copy(deep=True)
+                candidate_dsl.scenes[state.index] = patched_b
+                try:
+                    candidate_dsl.validate_against_contracts(fact_store, timeline, script=script)
+                except ValueError as exc:
+                    state.attempts.append(
+                        GateSceneAttempt(
+                            attempt_index=b_try,
+                            gate="gate_b",
+                            passed=False,
+                            visual_quality_score=verdict.visual_quality_score,
+                            narrative_alignment_score=verdict.narrative_alignment_score,
+                            contact_sheet_rel_path=state.latest_sheet_rel,
+                            diagnostics=verdict.issues,
+                            patch_summary=f"Rejected invalid Gate B patch: {exc}",
+                        )
+                    )
+                    working_dsl.scenes[state.index] = state.current_scene
+                    state.gate_b_passed = False
+                    continue
+                working_dsl.scenes[state.index] = patched_b
+                recheck_ids.append(sid)
+                valid_b_items.append((sid, verdict, patched_b, summary_b))
+
+            recheck_map = (
+                gate_a_runner.verify_scenes(
+                    _build_bundle(working_dsl),
+                    recheck_ids,
+                    attempt_index=100 + b_try,
+                    workspace_root=workspace.root,
+                )
+                if recheck_ids
+                else {}
+            )
+            if recheck_ids:
+                total_gate_a_runs += 1
+
+            for sid, verdict, patched_b, summary_b in valid_b_items:
                 state = states[sid]
                 recheck = recheck_map[sid]
                 state.latest_sheet_rel = recheck.contact_sheet_rel_path

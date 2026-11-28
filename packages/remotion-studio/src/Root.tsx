@@ -57,14 +57,16 @@ const SceneContent: React.FC<{
   };
 
   return (
-    <VideoCanvas
-      sceneId={scene.scene_id}
-      repoName={repoName}
-      sectionLabel={`${scene.scene_id.toUpperCase()} · ${scene.archetype.replace("_", " ")}`}
-    >
-      {renderArchetype()}
+    <div style={{ position: "relative", width: VIDEO_SPEC.width, height: VIDEO_SPEC.height }}>
+      <VideoCanvas
+        sceneId={scene.scene_id}
+        repoName={repoName}
+        sectionLabel={`${scene.scene_id.toUpperCase()} · ${scene.archetype.replace("_", " ")}`}
+      >
+        {renderArchetype()}
+      </VideoCanvas>
       <SyncedCaptionOverlay sceneId={scene.scene_id} beats={timing.beats} localFrame={localFrame} />
-    </VideoCanvas>
+    </div>
   );
 };
 
