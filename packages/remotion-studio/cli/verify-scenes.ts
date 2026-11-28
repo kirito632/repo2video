@@ -22,6 +22,7 @@ interface VerifyCliArgs {
   readonly outPath: string;
   readonly serveUrl?: string;
   readonly bundleCacheDir?: string;
+  readonly audioPath?: string;
 }
 
 function parseArgs(argv: string[]): VerifyCliArgs {
@@ -32,6 +33,7 @@ function parseArgs(argv: string[]): VerifyCliArgs {
   let outPath = "";
   let serveUrl: string | undefined;
   let bundleCacheDir: string | undefined;
+  let audioPath: string | undefined;
 
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
@@ -49,12 +51,14 @@ function parseArgs(argv: string[]): VerifyCliArgs {
       serveUrl = argv[++i]!;
     } else if (flag === "--bundle-cache-dir" && argv[i + 1]) {
       bundleCacheDir = path.resolve(argv[++i]!);
+    } else if (flag === "--audio" && argv[i + 1]) {
+      audioPath = path.resolve(argv[++i]!);
     }
   }
 
   if (!bundlePath || !sheetsDir || !outPath) {
     throw new Error(
-      "Usage: verify-scenes --bundle <render_bundle.json> --scenes s01,s02 --attempt 0 --sheets-dir <dir> --out <out.json> [--serve-url <dir>] [--bundle-cache-dir <dir>]",
+      "Usage: verify-scenes --bundle <render_bundle.json> --scenes s01,s02 --attempt 0 --sheets-dir <dir> --out <out.json> [--serve-url <dir>] [--bundle-cache-dir <dir>] [--audio <wav>]",
     );
   }
   return {
@@ -65,6 +69,7 @@ function parseArgs(argv: string[]): VerifyCliArgs {
     outPath,
     ...(serveUrl ? { serveUrl } : {}),
     ...(bundleCacheDir ? { bundleCacheDir } : {}),
+    ...(audioPath ? { audioPath } : {}),
   };
 }
 
@@ -85,6 +90,7 @@ function resolveBrowserExecutable(): string | undefined {
 async function resolveServeUrl(
   serveUrlArg?: string,
   bundleCacheDir?: string,
+  audioPath?: string,
 ): Promise<string> {
   if (serveUrlArg) {
     return serveUrlArg;
@@ -96,21 +102,33 @@ async function resolveServeUrl(
   if (bundleCacheDir) {
     fs.mkdirSync(bundleCacheDir, { recursive: true });
   }
-  return bundleProject({
-    entryPoint,
-    ...(bundleCacheDir ? { outDir: bundleCacheDir } : {}),
-    webpackOverride: (config) => ({
-      ...config,
-      resolve: {
-        ...config.resolve,
-        extensionAlias: {
-          ...(config.resolve?.extensionAlias ?? {}),
-          ".js": [".ts", ".tsx", ".js"],
-          ".jsx": [".tsx", ".jsx"],
+  let publicDir: string | undefined;
+  if (audioPath && fs.existsSync(audioPath)) {
+    publicDir = fs.mkdtempSync(path.join(os.tmpdir(), "r2v-public-"));
+    fs.copyFileSync(audioPath, path.join(publicDir, path.basename(audioPath)));
+  }
+  try {
+    return await bundleProject({
+      entryPoint,
+      ...(bundleCacheDir ? { outDir: bundleCacheDir } : {}),
+      ...(publicDir ? { publicDir } : {}),
+      webpackOverride: (config) => ({
+        ...config,
+        resolve: {
+          ...config.resolve,
+          extensionAlias: {
+            ...(config.resolve?.extensionAlias ?? {}),
+            ".js": [".ts", ".tsx", ".js"],
+            ".jsx": [".tsx", ".jsx"],
+          },
         },
-      },
-    }),
-  });
+      }),
+    });
+  } finally {
+    if (publicDir) {
+      fs.rmSync(publicDir, { recursive: true, force: true });
+    }
+  }
 }
 
 async function main(): Promise<void> {
@@ -122,13 +140,14 @@ async function main(): Promise<void> {
     outPath,
     serveUrl: serveUrlArg,
     bundleCacheDir,
+    audioPath,
   } = parseArgs(process.argv.slice(2));
   const renderBundle = JSON.parse(fs.readFileSync(bundlePath, "utf-8")) as RenderBundle;
 
   const targetScenes =
     sceneIds.length > 0 ? sceneIds : renderBundle.storyboard.scenes.map((s) => s.scene_id);
 
-  const serveUrl = await resolveServeUrl(serveUrlArg, bundleCacheDir);
+  const serveUrl = await resolveServeUrl(serveUrlArg, bundleCacheDir, audioPath);
   const inputProps = { bundle: renderBundle, emitAuditSnapshot: true };
 
   const browserExecutable = resolveBrowserExecutable();

@@ -20,7 +20,7 @@ from repo2video.infra.atomic_io import atomic_write_json, canonical_json_sha256,
 from repo2video.infra.process_control import run_managed_command
 from repo2video.infra.tracing import TraceWriter
 
-S7_STAGE_VERSION = "1.0"
+S7_STAGE_VERSION = "1.1"
 
 
 class VideoRendererProtocol(Protocol):
@@ -31,6 +31,8 @@ class VideoRendererProtocol(Protocol):
         bundle_path: Path,
         out_mp4_path: Path,
         audio_path: Path | None,
+        *,
+        serve_url_dir: Path | None = None,
     ) -> None: ...
 
 
@@ -47,6 +49,8 @@ class RemotionMP4Renderer:
         bundle_path: Path,
         out_mp4_path: Path,
         audio_path: Path | None,
+        *,
+        serve_url_dir: Path | None = None,
     ) -> None:
         tsx_bin = self.studio_dir / "node_modules" / ".bin" / (
             "tsx.cmd" if Path("C:/").exists() else "tsx"
@@ -62,6 +66,8 @@ class RemotionMP4Renderer:
         ]
         if audio_path is not None and audio_path.exists():
             cmd.extend(["--audio", str(audio_path)])
+        if serve_url_dir is not None and (serve_url_dir / "index.html").exists():
+            cmd.extend(["--serve-url", str(serve_url_dir)])
 
         res = run_managed_command(
             cmd,
@@ -126,6 +132,24 @@ def _copy_static_showroom_bundle(
         target_sheets.mkdir(parents=True, exist_ok=True)
         for png in sorted(contact_sheets_src_dir.glob("*.png")):
             shutil.copy2(png, target_sheets / png.name)
+
+
+def _resolve_reusable_prebundle(
+    workspace_root: Path,
+    master_audio_path: Path,
+    master_audio_sha: str,
+) -> Path | None:
+    """校验 S6 预打包 Remotion 目录是否存在且音频资产与当前主音轨一致。"""
+    prebundle_dir = workspace_root / "artifacts" / ".remotion_bundle"
+    if not (prebundle_dir / "index.html").exists():
+        return None
+    if master_audio_path.exists():
+        if not (prebundle_dir / master_audio_path.name).exists():
+            return None
+        sha_marker = prebundle_dir / ".audio_sha256"
+        if not sha_marker.exists() or sha_marker.read_text(encoding="utf-8").strip() != master_audio_sha:
+            return None
+    return prebundle_dir
 
 
 def run_s7_render_bundle(
@@ -204,10 +228,14 @@ def run_s7_render_bundle(
     raw_bundle_path = dist_dir / "render_bundle.json"
     atomic_write_json(raw_bundle_path, bundle.model_dump(mode="json"))
 
+    prebundled_dir = _resolve_reusable_prebundle(
+        workspace.root, master_audio_path, master_audio_sha
+    )
     renderer.render_mp4(
         raw_bundle_path,
         video_mp4_path,
         master_audio_path if master_audio_path.exists() else None,
+        serve_url_dir=prebundled_dir,
     )
 
     showroom_src = _ensure_showroom_dist(showroom_dist_dir)

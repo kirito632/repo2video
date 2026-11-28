@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { bundle as bundleProject } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
@@ -8,12 +9,14 @@ interface CliArgs {
   readonly bundlePath: string;
   readonly outPath: string;
   readonly audioPath?: string;
+  readonly serveUrl?: string;
 }
 
 function parseArgs(argv: string[]): CliArgs {
   let bundlePath = "";
   let outPath = "";
   let audioPath: string | undefined;
+  let serveUrl: string | undefined;
 
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
@@ -23,12 +26,33 @@ function parseArgs(argv: string[]): CliArgs {
       outPath = path.resolve(argv[++i]!);
     } else if (flag === "--audio" && argv[i + 1]) {
       audioPath = path.resolve(argv[++i]!);
+    } else if (flag === "--serve-url" && argv[i + 1]) {
+      serveUrl = argv[++i]!;
     }
   }
   if (!bundlePath || !outPath) {
-    throw new Error("Usage: render-mp4 --bundle <render_bundle.json> --out <video.mp4> [--audio <master_audio.wav>]");
+    throw new Error(
+      "Usage: render-mp4 --bundle <render_bundle.json> --out <video.mp4> [--audio <master_audio.wav>] [--serve-url <bundle_dir>]",
+    );
   }
-  return { bundlePath, outPath, audioPath };
+  return {
+    bundlePath,
+    outPath,
+    ...(audioPath ? { audioPath } : {}),
+    ...(serveUrl ? { serveUrl } : {}),
+  };
+}
+
+function resolveRenderConcurrency(): number {
+  const envVal = process.env.REMOTION_CONCURRENCY;
+  if (envVal !== undefined && envVal.trim() !== "") {
+    const parsed = Number(envVal);
+    if (Number.isInteger(parsed) && parsed >= 1) {
+      return Math.min(8, parsed);
+    }
+  }
+  const cpus = Math.max(1, os.cpus().length);
+  return Math.max(1, Math.min(6, Math.floor(cpus / 2) || 1));
 }
 
 function resolveBrowserExecutable(): string | undefined {
@@ -46,35 +70,41 @@ function resolveBrowserExecutable(): string | undefined {
 }
 
 async function main(): Promise<void> {
-  const { bundlePath, outPath, audioPath } = parseArgs(process.argv.slice(2));
+  const { bundlePath, outPath, audioPath, serveUrl: serveUrlArg } = parseArgs(process.argv.slice(2));
   const rawJson = fs.readFileSync(bundlePath, "utf-8");
   const renderBundle = JSON.parse(rawJson) as RenderBundle;
 
   const entryPoint = path.resolve(import.meta.dirname, "../src/entry.ts");
-  const publicDir = fs.mkdtempSync(path.join(path.dirname(outPath), ".remotion-public-"));
+  const canReuseServeUrl =
+    serveUrlArg !== undefined && fs.existsSync(path.join(serveUrlArg, "index.html"));
+  const publicDir = canReuseServeUrl
+    ? undefined
+    : fs.mkdtempSync(path.join(path.dirname(outPath), ".remotion-public-"));
 
   try {
-    let audioFileName: string | undefined;
-    if (audioPath && fs.existsSync(audioPath)) {
-      audioFileName = path.basename(audioPath);
+    const audioFileName =
+      audioPath && fs.existsSync(audioPath) ? path.basename(audioPath) : undefined;
+    if (!canReuseServeUrl && publicDir && audioPath && audioFileName) {
       fs.copyFileSync(audioPath, path.join(publicDir, audioFileName));
     }
 
-    const serveUrl = await bundleProject({
-      entryPoint,
-      publicDir,
-      webpackOverride: (config) => ({
-        ...config,
-        resolve: {
-          ...config.resolve,
-          extensionAlias: {
-            ...(config.resolve?.extensionAlias ?? {}),
-            ".js": [".ts", ".tsx", ".js"],
-            ".jsx": [".tsx", ".jsx"],
-          },
-        },
-      }),
-    });
+    const serveUrl = canReuseServeUrl
+      ? serveUrlArg!
+      : await bundleProject({
+          entryPoint,
+          ...(publicDir ? { publicDir } : {}),
+          webpackOverride: (config) => ({
+            ...config,
+            resolve: {
+              ...config.resolve,
+              extensionAlias: {
+                ...(config.resolve?.extensionAlias ?? {}),
+                ".js": [".ts", ".tsx", ".js"],
+                ".jsx": [".tsx", ".jsx"],
+              },
+            },
+          }),
+        });
 
     const inputProps = {
       bundle: renderBundle,
@@ -89,6 +119,7 @@ async function main(): Promise<void> {
       ...(browserExecutable ? { browserExecutable } : {}),
     });
 
+    const concurrency = resolveRenderConcurrency();
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     await renderMedia({
       composition,
@@ -96,12 +127,23 @@ async function main(): Promise<void> {
       codec: "h264",
       outputLocation: outPath,
       inputProps,
+      concurrency,
       ...(browserExecutable ? { browserExecutable } : {}),
     });
 
-    console.log(JSON.stringify({ ok: true, output: outPath, frames: composition.durationInFrames }));
+    console.log(
+      JSON.stringify({
+        ok: true,
+        output: outPath,
+        frames: composition.durationInFrames,
+        reusedBundle: canReuseServeUrl,
+        concurrency,
+      }),
+    );
   } finally {
-    fs.rmSync(publicDir, { recursive: true, force: true });
+    if (publicDir) {
+      fs.rmSync(publicDir, { recursive: true, force: true });
+    }
   }
 }
 

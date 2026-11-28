@@ -110,7 +110,7 @@
     - Offline Gate: 并发合成与串行输出 SHA-256 完全一致（`max_abs_sync_error_ms <= 16.67`），取消传播与瞬断重试单测通过。
     - Live Gate: 实测 EdgeTTS 并发合成耗时较串行显著下降且无瞬断挂死（于 Task `4.4` Checkpoint 验证）。
 
-  - [ ] 4.3 打通 S6→S7 含音频 Remotion 预打包复用与 MP4 有界多核并发渲染
+  - [x] 4.3 打通 S6→S7 含音频 Remotion 预打包复用与 MP4 有界多核并发渲染
     - Meta: `Track: R | Redlines: #2, #6 | Verify: full | Depends on: 4.1`
     - Files: `packages/remotion-studio/cli/render-mp4.ts`, `repo2video/stages/s6_verify_repair.py`, `repo2video/stages/s7_render_bundle.py`, `repo2video/orchestrator/state_machine.py`, `tests/test_s7_render_bundle.py`
     - Spec:

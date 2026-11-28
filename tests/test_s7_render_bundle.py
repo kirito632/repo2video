@@ -41,15 +41,17 @@ from tests.test_s6_verify_repair import _build_stage_inputs, _FakeGateARunner
 
 class _FakeVideoRenderer:
     def __init__(self) -> None:
-        self.calls: list[tuple[Path, Path, Path | None]] = []
+        self.calls: list[tuple[Path, Path, Path | None, Path | None]] = []
 
     def render_mp4(
         self,
         bundle_path: Path,
         out_mp4_path: Path,
         audio_path: Path | None,
+        *,
+        serve_url_dir: Path | None = None,
     ) -> None:
-        self.calls.append((bundle_path, out_mp4_path, audio_path))
+        self.calls.append((bundle_path, out_mp4_path, audio_path, serve_url_dir))
         # 验证传入渲染器的 JSON 是裸 RenderBundle（而非 StageEnvelope）
         raw = json.loads(bundle_path.read_text(encoding="utf-8"))
         RenderBundle.model_validate(raw)
@@ -303,3 +305,52 @@ def test_orchestrator_full_s1_to_s7_and_inspect_cli(
     # 缺失 run_id 应返回非 0 退出码
     rc_missing = cli_main(["inspect", "nonexistent_run", "--runs-dir", str(runs_dir)])
     assert rc_missing == 1
+
+
+def test_s7_reuses_prebundled_dir_when_audio_matches_and_falls_back_when_stale_or_missing(
+    tmp_path: Path,
+) -> None:
+    from repo2video.infra.atomic_io import sha256_file
+    from repo2video.stages.s6_verify_repair import run_s6_verify_repair
+
+    manifest, fs, script, timeline, dsl = _build_stage_inputs(tmp_path)
+    ws = RunWorkspace(tmp_path / "runs" / "s7_reuse", run_id="s7_reuse", target_input="local")
+
+    audio_path = ws.root / timeline.master_audio_rel_path
+    audio_path.parent.mkdir(parents=True, exist_ok=True)
+    audio_path.write_bytes(b"RIFF_AUDIO_V1")
+
+    runner = _FakeGateARunner({})
+    verified_dsl, ledger, verified_sha = run_s6_verify_repair(
+        manifest, fs, script, timeline, dsl, "d" * 64, ws, ScriptedLLMClient(), runner, skip_gate_b=True
+    )
+    showroom_src = _make_fake_showroom_dist(tmp_path)
+
+    # 1. Missing prebundle -> serve_url_dir=None (on-demand fallback)
+    r_missing = _FakeVideoRenderer()
+    run_s7_render_bundle(
+        manifest, fs, timeline, verified_dsl, ledger, verified_sha, ws, r_missing, showroom_dist_dir=showroom_src
+    )
+    assert r_missing.calls[0][3] is None
+
+    # 2. Valid prebundle with matching master_audio.wav & .audio_sha256 -> reuses prebundle
+    prebundle = ws.root / "artifacts" / ".remotion_bundle"
+    prebundle.mkdir(parents=True, exist_ok=True)
+    (prebundle / "index.html").write_text("<html>bundle</html>", encoding="utf-8")
+    (prebundle / audio_path.name).write_bytes(b"RIFF_AUDIO_V1")
+    (prebundle / ".audio_sha256").write_text(sha256_file(audio_path), encoding="utf-8")
+    (ws.root / "dist" / "video.mp4").unlink()
+
+    r_hit = _FakeVideoRenderer()
+    run_s7_render_bundle(
+        manifest, fs, timeline, verified_dsl, ledger, verified_sha, ws, r_hit, showroom_dist_dir=showroom_src
+    )
+    assert r_hit.calls[0][3] == prebundle
+
+    # 3. Audio changed -> stale prebundle rejected, falls back to None
+    audio_path.write_bytes(b"RIFF_AUDIO_V2_CHANGED")
+    r_stale = _FakeVideoRenderer()
+    run_s7_render_bundle(
+        manifest, fs, timeline, verified_dsl, ledger, verified_sha, ws, r_stale, showroom_dist_dir=showroom_src
+    )
+    assert r_stale.calls[0][3] is None

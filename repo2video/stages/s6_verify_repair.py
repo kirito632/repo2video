@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import shutil
 from collections.abc import Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, field
@@ -31,7 +32,12 @@ from repo2video.contracts import (
     VLMReviewVerdict,
     degrade_scene_to_safe_archetype,
 )
-from repo2video.infra.atomic_io import atomic_write_json, canonical_json_sha256, sha256_text
+from repo2video.infra.atomic_io import (
+    atomic_write_json,
+    canonical_json_sha256,
+    sha256_file,
+    sha256_text,
+)
 from repo2video.infra.concurrency import run_bounded_parallel
 from repo2video.infra.llm import LLMClientProtocol
 from repo2video.infra.process_control import run_managed_command
@@ -87,24 +93,41 @@ class RemotionPlaywrightGateARunner:
         cli_script = self.studio_dir / "cli" / "verify-scenes.ts"
         out_json = workspace_root / "artifacts" / f".gate_a_out_attempt_{attempt_index}.json"
         bundle_cache_dir = workspace_root / "artifacts" / ".remotion_bundle"
+        master_audio_path = workspace_root / bundle.timeline.master_audio_rel_path
+        audio_sha_marker = bundle_cache_dir / ".audio_sha256"
+        current_audio_sha = (
+            sha256_file(master_audio_path) if master_audio_path.exists() else ""
+        )
+        if bundle_cache_dir.exists() and current_audio_sha:
+            cached_audio_sha = (
+                audio_sha_marker.read_text(encoding="utf-8").strip()
+                if audio_sha_marker.exists()
+                else ""
+            )
+            if cached_audio_sha != current_audio_sha:
+                shutil.rmtree(bundle_cache_dir, ignore_errors=True)
+
+        cmd = [
+            str(tsx_bin),
+            str(cli_script),
+            "--bundle",
+            str(tmp_bundle),
+            "--scenes",
+            ",".join(scene_ids),
+            "--attempt",
+            str(attempt_index),
+            "--sheets-dir",
+            str(workspace_root / "media" / "contact_sheets"),
+            "--out",
+            str(out_json),
+            "--bundle-cache-dir",
+            str(bundle_cache_dir),
+        ]
+        if master_audio_path.exists():
+            cmd.extend(["--audio", str(master_audio_path)])
 
         res = run_managed_command(
-            [
-                str(tsx_bin),
-                str(cli_script),
-                "--bundle",
-                str(tmp_bundle),
-                "--scenes",
-                ",".join(scene_ids),
-                "--attempt",
-                str(attempt_index),
-                "--sheets-dir",
-                str(workspace_root / "media" / "contact_sheets"),
-                "--out",
-                str(out_json),
-                "--bundle-cache-dir",
-                str(bundle_cache_dir),
-            ],
+            cmd,
             cwd=self.studio_dir,
             timeout_seconds=120.0,
             scrub_secrets=True,
@@ -113,6 +136,8 @@ class RemotionPlaywrightGateARunner:
             raise RuntimeError(
                 f"Gate A Chromium verify CLI failed (exit={res.returncode}): {res.stderr.strip()}"
             )
+        if current_audio_sha and bundle_cache_dir.exists():
+            audio_sha_marker.write_text(current_audio_sha, encoding="utf-8")
         raw_list = json.loads(out_json.read_text(encoding="utf-8"))
         outputs = [GateACheckOutput.model_validate(item) for item in raw_list]
         return {o.scene_id: o for o in outputs}
