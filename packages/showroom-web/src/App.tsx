@@ -1,16 +1,24 @@
 import { type ChangeEvent, useEffect, useMemo, useState } from "react";
 import type { RenderBundle, VerifiedFact } from "@repo2video/schema";
-import { resolveActiveAuditContext } from "./index";
+import {
+  type DemosManifest,
+  parseDemoSlugFromSearch,
+  resolveActiveAuditContext,
+  resolveDemoAssetPaths,
+  resolveDemoSelection,
+} from "./index";
 import { FactEvidencePanel } from "./components/FactEvidencePanel";
 import { GateSelfHealingDrawer } from "./components/GateSelfHealingDrawer";
 import { SyncedPlayer } from "./components/SyncedPlayer";
 import { ThreeAxisScorecard } from "./components/ThreeAxisScorecard";
 import { VerbatimCodeModal } from "./components/VerbatimCodeModal";
 
-const DEFAULT_BUNDLE_PATH = "./render_bundle.json";
-const DEFAULT_VIDEO_PATH = "./video.mp4";
+const DEFAULT_MANIFEST_PATH = "./demos_manifest.json";
 
 export function App() {
+  const [manifest, setManifest] = useState<DemosManifest | null>(null);
+  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
+  const [manifestReady, setManifestReady] = useState<boolean>(false);
   const [bundle, setBundle] = useState<RenderBundle | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -20,16 +28,56 @@ export function App() {
 
   useEffect(() => {
     let cancelled = false;
+    async function probeManifest() {
+      try {
+        const res = await fetch(DEFAULT_MANIFEST_PATH, { cache: "no-store" });
+        if (res.ok) {
+          const parsed = (await res.json()) as DemosManifest;
+          if (!cancelled && parsed && Array.isArray(parsed.demos) && parsed.demos.length > 0) {
+            const requested = parseDemoSlugFromSearch(window.location.search);
+            const initialDemo = resolveDemoSelection(parsed, requested);
+            setManifest(parsed);
+            setSelectedSlug(initialDemo?.slug ?? null);
+          }
+        }
+      } catch {
+        // Optional multi-repo manifest not present: stay in single-repo mode.
+      } finally {
+        if (!cancelled) {
+          setManifestReady(true);
+        }
+      }
+    }
+    void probeManifest();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const activeDemo = useMemo(
+    () => resolveDemoSelection(manifest, selectedSlug),
+    [manifest, selectedSlug],
+  );
+  const activePaths = useMemo(() => resolveDemoAssetPaths(activeDemo), [activeDemo]);
+
+  useEffect(() => {
+    if (!manifestReady) {
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
     async function loadStaticBundle() {
       try {
-        const res = await fetch(DEFAULT_BUNDLE_PATH, { cache: "no-store" });
+        const res = await fetch(activePaths.bundlePath, { cache: "no-store" });
         if (!res.ok) {
-          throw new Error(`HTTP ${res.status} while loading ${DEFAULT_BUNDLE_PATH}`);
+          throw new Error(`HTTP ${res.status} while loading ${activePaths.bundlePath}`);
         }
         const parsed = (await res.json()) as RenderBundle;
         if (!cancelled) {
           setBundle(parsed);
           setLoadError(null);
+          setCurrentFrame(0);
+          setInspectedFact(null);
         }
       } catch (err) {
         if (!cancelled) {
@@ -46,7 +94,17 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [manifestReady, activePaths.bundlePath]);
+
+  const handleSelectDemo = (nextSlug: string) => {
+    setSelectedSlug(nextSlug);
+    setCurrentFrame(0);
+    setInspectedFact(null);
+    setLedgerOpen(false);
+    const url = new URL(window.location.href);
+    url.searchParams.set("demo", nextSlug);
+    window.history.replaceState(null, "", url.toString());
+  };
 
   const handleLocalBundleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -132,6 +190,23 @@ export function App() {
         </div>
 
         <div className="header-actions">
+          {manifest && manifest.demos.length > 0 ? (
+            <label className="demo-selector-wrap">
+              <span className="mono-pill">Demo</span>
+              <select
+                className="demo-selector"
+                aria-label="Select demo repository"
+                value={activeDemo?.slug ?? ""}
+                onChange={(e) => handleSelectDemo(e.target.value)}
+              >
+                {manifest.demos.map((demo) => (
+                  <option key={demo.slug} value={demo.slug}>
+                    {demo.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <button type="button" className="btn btn-primary" onClick={() => setLedgerOpen(true)}>
             Gate A/B Self-Healing Ledger
           </button>
@@ -159,7 +234,7 @@ export function App() {
         <div className="workspace-grid">
           <SyncedPlayer
             bundle={bundle}
-            videoSrc={DEFAULT_VIDEO_PATH}
+            videoSrc={activePaths.videoPath}
             currentFrame={currentFrame}
             auditContext={auditContext}
             onFrameChange={setCurrentFrame}
@@ -179,6 +254,7 @@ export function App() {
       <GateSelfHealingDrawer
         open={ledgerOpen}
         ledger={bundle.gate_ledger}
+        assetBasePath={activePaths.basePath}
         onClose={() => setLedgerOpen(false)}
       />
     </div>

@@ -142,6 +142,30 @@ button {
   color: var(--text-secondary);
 }
 
+.demo-selector-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.demo-selector {
+  appearance: none;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.demo-selector:focus {
+  outline: none;
+  border-color: var(--border-focus);
+}
+
 .showroom-main {
   flex: 1;
   width: 100%;

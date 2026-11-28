@@ -5,9 +5,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { RenderBundle, ThreeAxisQualitySummary, VerifiedFact } from "@repo2video/schema";
 import { ThreeAxisScorecard } from "../src/components/ThreeAxisScorecard.tsx";
 import {
+  type DemosManifest,
   formatClaimBadge,
   normalizeContactSheetPath,
+  parseDemoSlugFromSearch,
   resolveActiveAuditContext,
+  resolveDemoAssetPaths,
+  resolveDemoSelection,
 } from "../src/index.ts";
 
 const verifiedFact: VerifiedFact = {
@@ -209,4 +213,57 @@ test("ThreeAxisScorecard renders Skipped when VLM scores are null and formatted 
   );
   assert.match(scoredHtml, /8\.5 \/ 10/);
   assert.match(scoredHtml, /9\.2 \/ 10/);
+});
+
+test("multi-repo demos_manifest helpers resolve ?demo=<slug>, default fallback, and prefixed asset paths", () => {
+  const manifest: DemosManifest = {
+    version: "1.0",
+    default_slug: "esp32-gateway",
+    demos: [
+      {
+        slug: "dm-code-agent",
+        label: "DM-Code-Agent (Python)",
+        run_id: "dm_code_agent_v12",
+        repo_name: "DM-Code-Agent",
+        language: "Python",
+        base_path: "./demos/dm-code-agent/",
+      },
+      {
+        slug: "esp32-gateway",
+        label: "esp32-s3-edge-gateway (C)",
+        run_id: "esp32_s3_edge_gateway_e2e",
+        repo_name: "esp32-s3-edge-gateway",
+        language: "C",
+        base_path: "./demos/esp32-gateway",
+      },
+    ],
+  };
+
+  assert.equal(parseDemoSlugFromSearch("?demo=dm-code-agent&foo=1"), "dm-code-agent");
+  assert.equal(parseDemoSlugFromSearch("?foo=1"), null);
+
+  // Requested slug wins
+  const selected = resolveDemoSelection(manifest, "dm-code-agent");
+  assert.equal(selected?.slug, "dm-code-agent");
+  assert.deepEqual(resolveDemoAssetPaths(selected), {
+    basePath: "./demos/dm-code-agent",
+    bundlePath: "./demos/dm-code-agent/render_bundle.json",
+    videoPath: "./demos/dm-code-agent/video.mp4",
+  });
+  assert.equal(
+    normalizeContactSheetPath("media/contact_sheets/s01_attempt_0.png", "./demos/dm-code-agent"),
+    "./demos/dm-code-agent/contact_sheets/s01_attempt_0.png",
+  );
+
+  // Unknown or omitted slug falls back to default_slug
+  assert.equal(resolveDemoSelection(manifest, "non-existent")?.slug, "esp32-gateway");
+  assert.equal(resolveDemoSelection(manifest, null)?.slug, "esp32-gateway");
+
+  // Absent manifest preserves single-repo default paths
+  assert.equal(resolveDemoSelection(null, "dm-code-agent"), null);
+  assert.deepEqual(resolveDemoAssetPaths(null), {
+    basePath: ".",
+    bundlePath: "./render_bundle.json",
+    videoPath: "./video.mp4",
+  });
 });

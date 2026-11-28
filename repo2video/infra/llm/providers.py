@@ -83,8 +83,8 @@ class OpenAIProvider(BaseSDKClient):
         *,
         model: str = "gpt-4.1",
         base_url: str = "",
-        timeout: int = 300,
-        respond_retries: int = 2,
+        timeout: int = 90,
+        respond_retries: int = 4,
         usage_callback: UsageCallback | None = None,
     ) -> None:
         from openai import OpenAI
@@ -97,7 +97,7 @@ class OpenAIProvider(BaseSDKClient):
             respond_retries=respond_retries,
             usage_callback=usage_callback,
         )
-        kwargs: dict[str, Any] = {"api_key": self.api_key, "timeout": self.timeout}
+        kwargs: dict[str, Any] = {"api_key": self.api_key, "timeout": self.timeout, "max_retries": 0}
         if self.base_url:
             kwargs["base_url"] = self.base_url
         self._client = OpenAI(**kwargs)
@@ -379,8 +379,8 @@ class GeminiProvider(BaseSDKClient):
         *,
         model: str = "gemini-2.5-pro",
         base_url: str = "",
-        timeout: int = 300,
-        respond_retries: int = 2,
+        timeout: int = 90,
+        respond_retries: int = 4,
         usage_callback: UsageCallback | None = None,
     ) -> None:
         from google import genai
@@ -593,8 +593,8 @@ class ClaudeProvider(BaseSDKClient):
         *,
         model: str = "claude-sonnet-4-5",
         base_url: str = "",
-        timeout: int = 300,
-        respond_retries: int = 2,
+        timeout: int = 90,
+        respond_retries: int = 4,
         usage_callback: UsageCallback | None = None,
     ) -> None:
         import anthropic
@@ -607,7 +607,7 @@ class ClaudeProvider(BaseSDKClient):
             respond_retries=respond_retries,
             usage_callback=usage_callback,
         )
-        kwargs: dict[str, Any] = {"api_key": self.api_key, "timeout": self.timeout}
+        kwargs: dict[str, Any] = {"api_key": self.api_key, "timeout": self.timeout, "max_retries": 0}
         if self.base_url:
             kwargs["base_url"] = self.base_url
         self._client = anthropic.Anthropic(**kwargs)

@@ -261,7 +261,7 @@ class BaseSDKClient(ABC):
         *,
         model: str,
         base_url: str = "",
-        timeout: int = 300,
+        timeout: int = 90,
         respond_retries: int = 2,
         respond_retry_backoff: float = 1.0,
         usage_callback: UsageCallback | None = None,

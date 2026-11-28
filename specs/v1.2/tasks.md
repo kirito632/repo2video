@@ -160,7 +160,7 @@
     - Offline Gate: `tests/test_benchmark_report.py` 校验生成的 JSON/Markdown 结构合法且零 `n/a` 缺失列。
     - Live Gate: 覆盖 3 种语言真实运行产物，Gate A 首过率 `>= 80%`，Gate B 含真实评分，单仓端到端耗时 `< 300s`。
 
-  - [ ] 7.2 升级 Showroom 支持可选 `demos_manifest.json` 多仓库切换与一键精简静态打包
+  - [x] 7.2 升级 Showroom 支持可选 `demos_manifest.json` 多仓库切换与一键精简静态打包
     - Meta: `Track: R | Redlines: #1 | Verify: full | Depends on: 7.1`
     - Files: `packages/showroom-web/src/App.tsx`, `packages/showroom-web/tests/auditContext.test.ts`, `scripts/publish_showroom_demo.py` (new), `tests/test_publish_showroom_demo.py` (new), `README.md` (+ generated: `packages/showroom-web/dist/**`)
     - Spec:

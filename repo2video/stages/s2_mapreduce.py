@@ -540,8 +540,8 @@ def run_s2_mapreduce_explore(
         )
 
     combined_summary = "; ".join(summaries).strip() or f"Audited repository {manifest.repo_name}."
-    if len(combined_summary) > 240:
-        combined_summary = combined_summary[:237].rstrip() + "..."
+    if len(combined_summary) > 160:
+        combined_summary = combined_summary[:157].rstrip() + "..."
 
     return FactStore(
         repo_name=manifest.repo_name,

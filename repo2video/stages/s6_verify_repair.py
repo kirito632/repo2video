@@ -432,7 +432,7 @@ def run_s6_verify_repair(
                         states[sid_w].current_scene, ga_w, fact_store, timeline, script, llm
                     )
 
-            patched_a_list = run_bounded_parallel(to_repair_a, _repair_a_worker, max_workers=4)
+            patched_a_list = run_bounded_parallel(to_repair_a, _repair_a_worker, max_workers=2)
             for (sid, ga), (patched, summary) in zip(to_repair_a, patched_a_list, strict=True):
                 state = states[sid]
                 candidate_dsl = working_dsl.model_copy(deep=True)
@@ -481,7 +481,7 @@ def run_s6_verify_repair(
             ):
                 return _run_gate_b_review(states[sid_w].current_scene, script, sheet_abs, llm)
 
-        verdicts = run_bounded_parallel(pending_b_ids, _review_b_worker, max_workers=4)
+        verdicts = run_bounded_parallel(pending_b_ids, _review_b_worker, max_workers=2)
         to_repair_b: list[tuple[str, VLMReviewVerdict]] = []
 
         for sid, verdict in zip(pending_b_ids, verdicts, strict=True):
@@ -538,7 +538,7 @@ def run_s6_verify_repair(
                 ):
                     return _patch_scene_for_gate_b(states[sid_w].current_scene, verdict_w, llm)
 
-            patched_b_list = run_bounded_parallel(to_repair_b, _repair_b_worker, max_workers=4)
+            patched_b_list = run_bounded_parallel(to_repair_b, _repair_b_worker, max_workers=2)
             valid_b_items: list[tuple[str, VLMReviewVerdict, SceneSpec, str]] = []
             recheck_ids: list[str] = []
             for (sid, verdict), (patched_b, summary_b) in zip(

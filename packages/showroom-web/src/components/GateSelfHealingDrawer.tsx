@@ -5,12 +5,19 @@ import { normalizeContactSheetPath } from "../index";
 interface GateSelfHealingDrawerProps {
   readonly open: boolean;
   readonly ledger: GateVerificationLedger;
+  readonly assetBasePath?: string;
   readonly onClose: () => void;
 }
 
-function ContactSheetPreview({ rawPath }: { readonly rawPath: string | null | undefined }) {
+function ContactSheetPreview({
+  rawPath,
+  assetBasePath = ".",
+}: {
+  readonly rawPath: string | null | undefined;
+  readonly assetBasePath?: string;
+}) {
   const [failed, setFailed] = useState(false);
-  const resolvedUrl = normalizeContactSheetPath(rawPath);
+  const resolvedUrl = normalizeContactSheetPath(rawPath, assetBasePath);
   if (!resolvedUrl) {
     return null;
   }
@@ -51,7 +58,13 @@ function UnifiedDiffBlock({ diff }: { readonly diff: string }) {
   );
 }
 
-function AttemptCard({ attempt }: { readonly attempt: GateSceneAttempt }) {
+function AttemptCard({
+  attempt,
+  assetBasePath = ".",
+}: {
+  readonly attempt: GateSceneAttempt;
+  readonly assetBasePath?: string;
+}) {
   return (
     <div className="fact-card">
       <div className="fact-card-top">
@@ -83,14 +96,19 @@ function AttemptCard({ attempt }: { readonly attempt: GateSceneAttempt }) {
         </div>
       ) : null}
 
-      <ContactSheetPreview rawPath={attempt.contact_sheet_rel_path} />
+      <ContactSheetPreview rawPath={attempt.contact_sheet_rel_path} assetBasePath={assetBasePath} />
 
       {attempt.unified_dsl_diff ? <UnifiedDiffBlock diff={attempt.unified_dsl_diff} /> : null}
     </div>
   );
 }
 
-export function GateSelfHealingDrawer({ open, ledger, onClose }: GateSelfHealingDrawerProps) {
+export function GateSelfHealingDrawer({
+  open,
+  ledger,
+  assetBasePath = ".",
+  onClose,
+}: GateSelfHealingDrawerProps) {
   if (!open) {
     return null;
   }
@@ -158,6 +176,7 @@ export function GateSelfHealingDrawer({ open, ledger, onClose }: GateSelfHealing
                       <AttemptCard
                         key={`${record.scene_id}-${attempt.gate}-${attempt.attempt_index}-${idx}`}
                         attempt={attempt}
+                        assetBasePath={assetBasePath}
                       />
                     ))}
                   </div>

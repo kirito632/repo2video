@@ -15,7 +15,7 @@ from repo2video.contracts import (
     TimelineContract,
 )
 from repo2video.infra.atomic_io import canonical_json_sha256
-from repo2video.infra.llm import LLMClientProtocol
+from repo2video.infra.llm import LLMClientProtocol, LLMError
 from repo2video.infra.tracing import TraceWriter
 
 S5_STAGE_VERSION = "1.0"
@@ -27,9 +27,9 @@ STRICT INVARIANTS:
 2. Allowed `archetype` values: `hero_hook`, `topology_flow`, `code_spotlight`, `split_mechanism`, `outro_summary`.
 3. `code_spotlight` and `split_mechanism` MUST cite a `primary_fact_id` whose `evidence_type` is `source_code`, `test_case`, `benchmark`, or `config` (NEVER `documentation`), and EVERY `focus_step`'s `focus_start_line..focus_end_line` MUST stay strictly within that single `primary_fact_id`'s `start_line..end_line` (even if a beat references additional secondary facts in `fact_ids`).
 4. `split_mechanism` uses two-layer `DiagramSlot`:
-   - `container`: `flow` (`LR`/`TB`), `tree` (`root_id`), or `grid` (`12x8` with non-overlapping `grid_box`).
+   - `container`: `flow` (`LR`/`TB`), `tree` (`root_id`), or `grid` (`12x8` with non-overlapping `grid_box`). In `tree` layout, every non-root primitive (`id != root_id`) MUST specify `parent_id` referencing an existing primitive `id` in the same `primitives` list.
    - `primitives`: `service_node`, `queue_track`, `stack_frames`, `data_packet`, `highlight_region`.
-5. Every technical scene (`topology_flow`, `code_spotlight`, `split_mechanism`) MUST cover ALL `expected_visual_entities` from its script beats inside `represented_entities` or primitive/node IDs.
+5. Every technical scene (`topology_flow`, `code_spotlight`, `split_mechanism`) MUST cover ALL `expected_visual_entities` from its script beats inside `represented_entities` or primitive/node IDs. `topology_flow.fact_ids` accepts at most 6 items.
 6. Any technical scene > 180 frames with >= 2 beats MUST step across >= 2 distinct `beat_id`s."""
 
 
@@ -134,11 +134,14 @@ def run_s5_compile_dsl(
 
     last_error: Exception | None = None
     for attempt in range(max_correction_turns + 1):
-        with trace.llm_stage_scope("s5_compile_dsl") if trace is not None else nullcontext():
-            dsl = llm.respond_structured(messages, StoryboardDSL, temperature=0.2)
+        candidate_dsl: StoryboardDSL | None = None
         try:
-            dsl.validate_against_contracts(fact_store, timeline, script=script)
-            entry = workspace.save_stage_artifact("s5_compile_dsl", dsl, fingerprint=fingerprint)
+            with trace.llm_stage_scope("s5_compile_dsl") if trace is not None else nullcontext():
+                candidate_dsl = llm.respond_structured(messages, StoryboardDSL, temperature=0.2)
+            candidate_dsl.validate_against_contracts(fact_store, timeline, script=script)
+            entry = workspace.save_stage_artifact(
+                "s5_compile_dsl", candidate_dsl, fingerprint=fingerprint
+            )
             if trace is not None:
                 trace.record_stage_transition(
                     stage="s5_compile_dsl",
@@ -146,14 +149,31 @@ def run_s5_compile_dsl(
                     artifact_path=entry.rel_path,
                     artifact_sha256=entry.sha256,
                     reused_cache=False,
-                    detail={"scene_count": len(dsl.scenes), "attempt": attempt},
+                    detail={"scene_count": len(candidate_dsl.scenes), "attempt": attempt},
                 )
-            return dsl, entry.sha256
+            return candidate_dsl, entry.sha256
+        except LLMError as exc:
+            if "validation failed" not in str(exc).lower():
+                raise
+            last_error = exc
+            if attempt >= max_correction_turns:
+                break
+            messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        f"StoryboardDSL schema validation failed: {exc}\n"
+                        "Fix every schema violation (e.g. list max length, tree parent_id references) "
+                        "and emit a valid StoryboardDSL."
+                    ),
+                }
+            )
         except ValueError as exc:
             last_error = exc
             if attempt >= max_correction_turns:
                 break
-            messages.append({"role": "assistant", "content": dsl.model_dump_json()})
+            if candidate_dsl is not None:
+                messages.append({"role": "assistant", "content": candidate_dsl.model_dump_json()})
             messages.append(
                 {
                     "role": "user",

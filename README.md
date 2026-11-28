@@ -71,6 +71,14 @@ Outputs are written to `runs/<run_id>/dist/`:
 - `dist/video.mp4` — playable 1080p@30fps H.264 video with muxed `master_audio.wav`
 - `dist/showroom/index.html` — self-contained static Audit Showroom (open directly or serve with any static file server)
 
+To publish multiple completed runs into a single static multi-repo Showroom (only copying Contact Sheet PNGs referenced by `06_gate_ledger.json`):
+
+```powershell
+.venv\Scripts\python.exe scripts/publish_showroom_demo.py --runs-dir runs --run dm_code_agent=dm_code_agent_m4_e2e --run esp32=esp32_s3_edge_gateway_e2e --output-dir dist/showroom_multi
+```
+
+Open with `?demo=<slug>` to deep-link directly to a specific repository, or omit `demos_manifest.json` to keep single-repo zero-config mode.
+
 ### 4. Run Offline Fault-Injection Evals & Benchmarks
 
 ```powershell
