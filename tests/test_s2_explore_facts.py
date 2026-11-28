@@ -338,3 +338,220 @@ def test_s2_context_compaction_dedup_masking_anchors_and_no_deadlock(tmp_path: P
     )
     assert len(client_no_compact.recorded_calls) == 1
     assert len(fact_store_nc.facts) == 4
+
+
+def test_s2_mapreduce_sharding_multi_top_dirs_and_src_drilldown(tmp_path: Path) -> None:
+    from repo2video.stages.s2_mapreduce import plan_repo_shards
+
+    multi_repo = tmp_path / "multi_top"
+    for idx in range(4):
+        for folder in ("api", "core", "tests", "docs"):
+            p = multi_repo / folder / f"mod_{idx}.py"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(f"# {folder} {idx}\n", encoding="utf-8")
+
+    multi_shards = plan_repo_shards(str(multi_repo))
+    assert 2 <= len(multi_shards) <= 4
+    multi_scopes = {scope for shard in multi_shards for scope in shard.scope_paths}
+    assert {"api", "core", "tests", "docs"}.issubset(multi_scopes)
+
+    src_repo = tmp_path / "src_heavy"
+    for sub in ("auth", "router", "storage", "utils"):
+        for idx in range(5):
+            p = src_repo / "src" / sub / f"f_{idx}.py"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(f"def fn_{idx}():\n    return {idx}\n", encoding="utf-8")
+    (src_repo / "README.md").write_text("# Src Heavy\n", encoding="utf-8")
+
+    src_shards = plan_repo_shards(str(src_repo))
+    assert 2 <= len(src_shards) <= 4
+    src_scopes = {scope for shard in src_shards for scope in shard.scope_paths}
+    assert {"src/auth", "src/router", "src/storage", "src/utils"}.issubset(src_scopes)
+
+
+def test_s2_mapreduce_deterministic_merge_dedup_and_cap_25(tmp_path: Path) -> None:
+    from repo2video.contracts import FactDraft, compile_verified_fact
+    from repo2video.stages.s2_mapreduce import merge_verified_shard_facts
+
+    repo = tmp_path / "cap_repo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "docs").mkdir(parents=True)
+    lines = "\n".join(f"def fn_{i}() -> int:\n    return {i}" for i in range(1, 35)) + "\n"
+    (repo / "src" / "main.py").write_text(lines, encoding="utf-8")
+    doc_lines = "\n".join(f"Claim line {i}" for i in range(1, 15)) + "\n"
+    (repo / "docs" / "guide.md").write_text(doc_lines, encoding="utf-8")
+
+    candidates = []
+    # 10 documentation facts + 22 source_code facts + 1 duplicate source span
+    for i in range(1, 11):
+        candidates.append(
+            compile_verified_fact(
+                str(repo),
+                FactDraft(
+                    fact_id=f"fact_doc_{i:02d}",
+                    category="architecture",
+                    interpretation=f"Doc note {i}",
+                    file_path="docs/guide.md",
+                    start_line=i,
+                    end_line=i,
+                ),
+                commit_sha="deadbeef",
+            )
+        )
+    for i in range(1, 23):
+        start = (i - 1) * 2 + 1
+        candidates.append(
+            compile_verified_fact(
+                str(repo),
+                FactDraft(
+                    fact_id=f"fact_src_{i:02d}",
+                    category="core_mechanism",
+                    interpretation=f"Function fn_{i}",
+                    file_path="src/main.py",
+                    start_line=start,
+                    end_line=start + 1,
+                ),
+                commit_sha="deadbeef",
+            )
+        )
+    # Duplicate span for fn_1
+    candidates.append(
+        compile_verified_fact(
+            str(repo),
+            FactDraft(
+                fact_id="fact_dup_01",
+                category="core_mechanism",
+                interpretation="Duplicate span",
+                file_path="src/main.py",
+                start_line=1,
+                end_line=2,
+            ),
+            commit_sha="deadbeef",
+        )
+    )
+
+    merged = merge_verified_shard_facts(candidates)
+    assert len(merged) == 25
+    assert [f.fact_id for f in merged] == [f"fact_{i:02d}" for i in range(1, 26)]
+    # All 22 source_code facts precede documentation facts
+    source_count = sum(1 for f in merged if f.evidence.evidence_type == "source_code")
+    assert source_count == 22
+    assert merged[0].evidence.evidence_type == "source_code"
+    assert merged[-1].evidence.evidence_type == "documentation"
+
+
+def test_s2_mapreduce_partial_failure_tolerance_auto_threshold_and_trace_tree(
+    tmp_path: Path,
+) -> None:
+    import json
+
+    from repo2video.cli import build_parser
+    from repo2video.infra.llm import emit_llm_usage
+    from repo2video.infra.llm.base import LLMUsage
+
+    parser = build_parser()
+    parsed = parser.parse_args(["build", ".", "--s2-mode", "mapreduce"])
+    assert parsed.s2_mode == "mapreduce"
+
+    repo = tmp_path / "large_repo"
+    # Create >= 60 files across 4 subdirectories under src/ so s2_mode="auto" triggers mapreduce
+    for sub in ("alpha", "beta", "gamma", "delta"):
+        sub_dir = repo / "src" / sub
+        sub_dir.mkdir(parents=True)
+        for idx in range(15):
+            (sub_dir / f"mod_{idx:02d}.py").write_text(
+                f"def {sub}_{idx}(v: int) -> int:\n    return v + {idx}\n",
+                encoding="utf-8",
+            )
+
+    ws = RunWorkspace(tmp_path / "runs" / "s2_mr", run_id="s2_mr", target_input=str(repo))
+    manifest, manifest_sha = run_s1_ingest(str(repo), ws)
+    assert manifest.scanned_file_count >= 60
+
+    class _ShardRoutingLLM(ScriptedLLMClient):
+        def __init__(self) -> None:
+            super().__init__(model="offline-mr-model")
+
+        def respond_with_tools(
+            self,
+            messages: Any,
+            tools: Any,
+            *,
+            temperature: float = 0.2,
+        ) -> LLMResponse:
+            _ = (tools, temperature)
+            user_text = str(messages[1]["content"])
+            marker = "Shard assignment:\n"
+            assignment = json.loads(user_text.split(marker, 1)[1])
+            shard_id = str(assignment["shard_id"])
+            if shard_id == "shard_1":
+                raise RuntimeError("Simulated shard_1 transient LLM failure")
+            sample_files: list[str] = list(assignment["sample_files"])
+            drafts = [
+                {
+                    "fact_id": f"fact_{shard_id}_{i}",
+                    "category": "core_mechanism",
+                    "interpretation": f"Verified function in {sample_files[i]}.",
+                    "file_path": sample_files[i],
+                    "start_line": 1,
+                    "end_line": 2,
+                }
+                for i in range(min(2, len(sample_files)))
+            ]
+            emit_llm_usage(
+                LLMUsage(
+                    call_kind="llm",
+                    model=self.model,
+                    prompt_tokens=100,
+                    completion_tokens=40,
+                    total_tokens=140,
+                )
+            )
+            return LLMResponse(
+                tool_calls=[
+                    ToolCall(
+                        id=f"tc_{shard_id}",
+                        name="submit_subagent_facts",
+                        arguments={
+                            "module_summary": f"{shard_id} implements core handlers",
+                            "drafts": drafts,
+                        },
+                    )
+                ]
+            )
+
+    llm = _ShardRoutingLLM()
+    with TraceWriter(ws.trace_path, run_id=ws.run_id) as trace:
+        trace.start_run(str(repo))
+        fact_store, sha = run_s2_explore_facts(
+            manifest,
+            manifest_sha,
+            ws,
+            llm,
+            trace=trace,
+            s2_mode="auto",
+        )
+        trace.finish_run(status="completed", duration_seconds=0.1, summary={})
+
+    assert len(sha) == 64
+    assert len(fact_store.facts) >= 4
+
+    entries = load_session_entries(ws.trace_path)
+    mr_started = [e for e in entries if e["event"] == "s2_mapreduce_started"]
+    assert len(mr_started) == 1
+    mr_id = mr_started[0]["id"]
+
+    shard_started = [e for e in entries if e["event"] == "s2_shard_started"]
+    assert 2 <= len(shard_started) <= 4
+    assert all(e["parent_id"] == mr_id for e in shard_started)
+
+    shard_failed = [e for e in entries if e["event"] == "s2_shard_failed"]
+    assert len(shard_failed) == 1
+    assert shard_failed[0]["parent_id"] == mr_id
+
+    shard_ids = {e["id"] for e in shard_started}
+    shard_llm_calls = [
+        e for e in entries if e["event"] == "llm_call" and e.get("parent_id") in shard_ids
+    ]
+    assert len(shard_llm_calls) == len(shard_started) - 1
+

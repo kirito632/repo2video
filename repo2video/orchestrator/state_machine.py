@@ -29,7 +29,7 @@ from repo2video.infra.llm import LLMClientProtocol
 from repo2video.infra.tracing import TraceWriter
 from repo2video.orchestrator.run_workspace import RunWorkspace
 from repo2video.stages.s1_ingest import run_s1_ingest
-from repo2video.stages.s2_explore_facts import run_s2_explore_facts
+from repo2video.stages.s2_explore_facts import S2Mode, run_s2_explore_facts
 from repo2video.stages.s3_plan_script import run_s3_plan_script
 from repo2video.stages.s4_synth_timeline import run_s4_synth_timeline
 from repo2video.stages.s5_compile_dsl import run_s5_compile_dsl
@@ -95,6 +95,8 @@ class OrchestratorStateMachine:
         skip_gate_b: bool = False,
         language: Literal["zh", "en"] = "zh",
         s2_compaction: bool = True,
+        s2_mode: S2Mode = "auto",
+        install_signal_handlers: bool = True,
     ) -> PipelineExecutionResult:
         state, _ = self.workspace.initialize()
         if from_stage is not None:
@@ -104,8 +106,9 @@ class OrchestratorStateMachine:
         target_rank = STAGE_ORDER.index(until_stage)
         token = CancellationToken()
         token_handle = set_current_token(token)
-        sig_handler = GracefulInterruptHandler()
-        sig_handler.install()
+        sig_handler = GracefulInterruptHandler() if install_signal_handlers else None
+        if sig_handler is not None:
+            sig_handler.install()
         started = time.monotonic()
 
         manifest: RepoManifest | None = None
@@ -129,6 +132,7 @@ class OrchestratorStateMachine:
                         "from_stage": from_stage,
                         "language": language,
                         "s2_compaction": s2_compaction,
+                        "s2_mode": s2_mode,
                     },
                 )
                 try:
@@ -148,6 +152,7 @@ class OrchestratorStateMachine:
                             trace=trace,
                             max_steps=max_explore_steps,
                             enable_compaction=s2_compaction,
+                            s2_mode=s2_mode,
                         )
                         last_completed = "s2_explore_facts"
 
@@ -274,5 +279,6 @@ class OrchestratorStateMachine:
                     )
                     raise
         finally:
-            sig_handler.restore()
+            if sig_handler is not None:
+                sig_handler.restore()
             reset_current_token(token_handle)

@@ -8,7 +8,7 @@
 
 | 模块 | 状态所有者 | 守护测试 | 最近变更 |
 |---|---|---|---|
-| 阶段状态机 `PipelineStages` | `repo2video/contracts/envelope.py`（`STAGE_ORDER`）、`repo2video/orchestrator/state_machine.py` | `tests/test_s4_and_orchestrator.py::test_orchestrator_s1_to_s4_resume_and_from_stage_invalidation`、`tests/test_s7_render_bundle.py::test_orchestrator_full_s1_to_s7_and_inspect_cli` | 接入 S7 / 2026-11-26 |
+| 阶段状态机 `PipelineStages` | `repo2video/contracts/envelope.py`（`STAGE_ORDER`）、`repo2video/orchestrator/state_machine.py` | `tests/test_s4_and_orchestrator.py::test_orchestrator_s1_to_s4_resume_and_from_stage_invalidation`、`tests/test_s7_render_bundle.py::test_orchestrator_full_s1_to_s7_and_inspect_cli`、`tests/test_s2_explore_facts.py` | 接入 S2 Map-Reduce / 2026-11-28 |
 | 运行工作区与缓存对账 `RunWorkspace` | `repo2video/orchestrator/run_workspace.py` | `tests/test_contracts_and_workspace.py::test_stage_fingerprint_invalidation_and_crash_reconciliation` | 初始登记 / 2026-11-26 |
 | 双闸门验证 `GateVerification` | `repo2video/stages/s6_verify_repair.py` | `tests/test_s6_verify_repair.py`（`test_s6_gate_a_short_circuits_*`、`test_s6_exhausted_retries_*`） | 初始登记 / 2026-11-26 |
 
@@ -18,7 +18,7 @@
 - Owner: `repo2video/contracts/envelope.py`（`StageId`、`STAGE_ORDER`）；调度 `repo2video/orchestrator/state_machine.py::OrchestratorStateMachine`
 - States（阶段，顺序固定）: `s1_ingest` → `s2_explore_facts` → `s3_plan_script` → `s4_synth_timeline` → `s5_compile_dsl` → `s6_verify_repair`（`1.1`）→ `s7_render_bundle`（`1.1`，支持复用 S6 含音频预打包目录与缺失自动回退）
 - Run 状态（`RunStateManifest.status`）: `running` / `completed` / `failed` / `cancelled`
-- 并发/防重/取消/幂等: 单进程顺序调度各阶段；`s4_synth_timeline` 内部经 `run_bounded_parallel(max_workers=4)` 并发合成未命中缓存 Beat 并按原始顺序拼接主音轨；`CancellationToken` + `GracefulInterruptHandler` 协作取消；阶段产物由指纹保证幂等复用
+- 并发/防重/取消/幂等: 单进程顺序调度各阶段；`s2_explore_facts` 在 `--s2-mode mapreduce`（或 `auto` 且 `scanned_file_count >= 60`）下经 `s2_mapreduce.py` + `run_bounded_parallel` 并发运行 2-4 个上下文隔离分片子 Agent（`TraceWriter` `parent_id` 树，单分片异常容错，总事实 `>= 4` 放行，按证据等级排序截断至 `<= 25`）；`s4_synth_timeline` 内部经 `run_bounded_parallel(max_workers=4)` 并发合成未命中缓存 Beat 并按原始顺序拼接主音轨；`CancellationToken` + `GracefulInterruptHandler` 协作取消；阶段产物由指纹保证幂等复用
 - 恢复: 重启后 `RunWorkspace.initialize()` 对账磁盘产物与 `artifact_manifest.json`；`--from-stage X` 清除 X 及全部下游登记与产物后重算；默认 `until_stage = s7_render_bundle`（`state_machine.py` 与 CLI `--until-stage` 默认值一致）
 - 跃迁: `running` + 目标阶段全部完成 → `completed`；`running` + 阶段异常 → `failed`；`running` + token 已取消 → `cancelled`（异常继续上抛）
 - 错误码: 暂无统一错误码枚举；失败以异常上抛并写入 `trace.jsonl`。新增错误码须在此登记。

@@ -15,6 +15,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from repo2video import __version__
+from repo2video.cli.mcp_server import serve_mcp_stdio
 from repo2video.contracts import STAGE_ORDER, StageId
 from repo2video.evals import (
     build_benchmark_scoreboard,
@@ -215,6 +216,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Disable S2 context compaction (for A/B ablation or debugging).",
     )
+    build_parser_cmd.add_argument(
+        "--s2-mode",
+        choices=("auto", "single", "mapreduce"),
+        default="auto",
+        help="S2 exploration strategy: auto (>=60 files uses mapreduce) | single | mapreduce.",
+    )
     build_parser_cmd.add_argument("--tts", default="edge", help="TTS provider: mock | edge | openai.")
     build_parser_cmd.add_argument(
         "--lang",
@@ -244,6 +251,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-s2-compaction",
         action="store_true",
         help="Disable S2 context compaction (for A/B ablation or debugging).",
+    )
+    resume_parser.add_argument(
+        "--s2-mode",
+        choices=("auto", "single", "mapreduce"),
+        default="auto",
+        help="S2 exploration strategy: auto (>=60 files uses mapreduce) | single | mapreduce.",
     )
     resume_parser.add_argument("--tts", default="edge")
     resume_parser.add_argument(
@@ -300,6 +313,22 @@ def build_parser() -> argparse.ArgumentParser:
         "--out-json",
         default="",
         help="Optional path to write JSON benchmark scoreboard.",
+    )
+
+    mcp_parser = subparsers.add_parser(
+        "mcp-serve",
+        help="Start a standard stdio MCP server exposing repo2video tools.",
+    )
+    mcp_parser.add_argument(
+        "--runs-dir",
+        default="runs",
+        help="Root directory for run workspaces.",
+    )
+    mcp_parser.add_argument(
+        "--allowed-root",
+        action="append",
+        default=[],
+        help="Allowed local root directory for repository paths (repeatable; defaults to cwd).",
     )
     return parser
 
@@ -423,6 +452,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             skip_gate_b=skip_gate_b,
             language=args.lang,
             s2_compaction=not bool(args.no_s2_compaction),
+            s2_mode=args.s2_mode,
         )
         print(
             json.dumps(
@@ -444,6 +474,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         )
         return 0
+
+    if args.command == "mcp-serve":
+        return serve_mcp_stdio(
+            runs_dir=Path(args.runs_dir).resolve(),
+            allowed_roots=args.allowed_root or None,
+            llm_factory=_build_llm_from_args,
+            tts_factory=lambda provider, voice, speed, lang: _build_tts_from_args(
+                provider, voice, speed, language=lang
+            ),
+        )
 
     parser.print_help()
     return 0

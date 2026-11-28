@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from contextlib import nullcontext
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import ValidationError
 
@@ -36,7 +36,10 @@ from repo2video.stages.s2_context_compactor import (
     DEFAULT_SOFT_CHAR_THRESHOLD,
     S2ContextCompactor,
 )
+from repo2video.stages.s2_mapreduce import run_s2_mapreduce_explore
 
+S2Mode = Literal["auto", "single", "mapreduce"]
+MAPREDUCE_FILE_THRESHOLD = 60
 S2_STAGE_VERSION = "1.0"
 
 S2_SYSTEM_PROMPT = """You are a senior systems engineer auditing an untrusted repository to extract verifiable technical facts for a breakdown video.
@@ -142,11 +145,17 @@ def run_s2_explore_facts(
     max_steps: int = 25,
     max_correction_turns: int = 2,
     enable_compaction: bool = True,
+    s2_mode: S2Mode = "auto",
     compaction_keep_recent_turns: int = DEFAULT_KEEP_RECENT_TURNS,
     compaction_soft_char_threshold: int = DEFAULT_SOFT_CHAR_THRESHOLD,
     compaction_hard_char_threshold: int = DEFAULT_HARD_CHAR_THRESHOLD,
 ) -> tuple[FactStore, str]:
     """运行有界只读探索循环，由宿主确定性回填源码切片并生成 FactStore。"""
+    effective_mode: Literal["single", "mapreduce"] = (
+        "mapreduce"
+        if (s2_mode == "mapreduce" or (s2_mode == "auto" and manifest.scanned_file_count >= MAPREDUCE_FILE_THRESHOLD))
+        else "single"
+    )
     fingerprint = StageFingerprint(
         stage_name="s2_explore_facts",
         stage_version=S2_STAGE_VERSION,
@@ -157,6 +166,8 @@ def run_s2_explore_facts(
                 "max_correction_turns": max_correction_turns,
                 "prompt_version": "1.0",
                 "compaction_enabled": enable_compaction,
+                "s2_mode": s2_mode,
+                "effective_s2_mode": effective_mode,
             }
         ),
         provider=type(llm).__name__,
@@ -179,7 +190,42 @@ def run_s2_explore_facts(
         return fact_store, entry.sha256
 
     if trace is not None:
-        trace.record_stage_transition(stage="s2_explore_facts", phase="started")
+        trace.record_stage_transition(
+            stage="s2_explore_facts",
+            phase="started",
+            detail={"s2_mode": s2_mode, "effective_s2_mode": effective_mode},
+        )
+
+    if effective_mode == "mapreduce":
+        fact_store = run_s2_mapreduce_explore(
+            manifest,
+            workspace,
+            llm,
+            trace=trace,
+            max_correction_turns=max_correction_turns,
+        )
+        if trace is not None:
+            for vf in fact_store.facts:
+                trace.record_fact_verified(
+                    fact_id=vf.fact_id,
+                    posix_path=vf.evidence.posix_path,
+                    start_line=vf.evidence.start_line,
+                    end_line=vf.evidence.end_line,
+                    snippet_sha256=vf.evidence.raw_bytes_sha256,
+                )
+        entry = workspace.save_stage_artifact(
+            "s2_explore_facts", fact_store, fingerprint=fingerprint
+        )
+        if trace is not None:
+            trace.record_stage_transition(
+                stage="s2_explore_facts",
+                phase="completed",
+                artifact_path=entry.rel_path,
+                artifact_sha256=entry.sha256,
+                reused_cache=False,
+                detail={"fact_count": len(fact_store.facts), "effective_s2_mode": "mapreduce"},
+            )
+        return fact_store, entry.sha256
 
     tools = [*build_readonly_exploration_tool_defs(), _submit_tool_definition()]
     overview_json = json.dumps(

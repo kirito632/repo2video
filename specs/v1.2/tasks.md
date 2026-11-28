@@ -128,8 +128,8 @@
 
 ### P1 — 高价值 Agent 架构演进（`M8`）
 
-- [ ] 5. 暴露符合单向分层与安全围栏的标准 MCP Server (`M8`: `O5`)
-  - [ ] 5.1 在 `cli` 层实现零 `stdout` 污染、带路径白名单围栏的 `repo2video mcp-serve`
+- [x] 5. 暴露符合单向分层与安全围栏的标准 MCP Server (`M8`: `O5`)
+  - [x] 5.1 在 `cli` 层实现零 `stdout` 污染、带路径白名单围栏的 `repo2video mcp-serve`
     - Meta: `Track: R | Redlines: #1, #3, #5, #6 | Verify: full | Depends on: none`
     - Files: `pyproject.toml`, `repo2video/cli/mcp_server.py` (new), `repo2video/cli/__init__.py`, `repo2video/orchestrator/state_machine.py`, `tests/test_mcp_server.py` (new) (+ lock & docs: `uv.lock`, `README.md`)
     - Spec:
@@ -138,8 +138,8 @@
       - 对本地路径强制执行 `--allowed-root` 白名单 + `enforce_repo_safety_quotas` 校验，拦截 `run_id` 路径穿越 `..`，暴露 `inspect_repo`、`verify_repo_facts`、`inspect_run`、`build_repo_video` 4 个标准 Tools 并在 `README.md` 补充接入示例。
     - Offline Gate: `test_layering.py`、`test_ai_workflow_sync.py` 与离线 MCP `list_tools` / `call_tool` 单测（覆盖路径穿越拦截、`stdout` 纯净度、无信号冲突、`ScriptedLLMClient` 验真返回）100% 通过。
 
-- [ ] 6. S2 Map-Reduce 分治探索（中大型仓库上下文隔离） (`M8`: `O5`)
-  - [ ] 6.1 实现支持二级目录均衡分片、专用子批次契约与宿主优先级归并的并发 Explorer Sub-agent
+- [x] 6. S2 Map-Reduce 分治探索（中大型仓库上下文隔离） (`M8`: `O5`)
+  - [x] 6.1 实现支持二级目录均衡分片、专用子批次契约与宿主优先级归并的并发 Explorer Sub-agent
     - Meta: `Track: R | Redlines: #1, #4, #6 | Verify: full | Depends on: 4.1`
     - Files: `repo2video/stages/s2_mapreduce.py` (new), `repo2video/stages/s2_explore_facts.py`, `repo2video/orchestrator/state_machine.py`, `repo2video/cli/__init__.py`, `tests/test_s2_explore_facts.py` (+ sync: `ai-workflow/STATES.md`)
     - Spec:

@@ -81,6 +81,29 @@ Outputs are written to `runs/<run_id>/dist/`:
 .venv\Scripts\python.exe -m repo2video benchmark --runs-dir runs --out-md docs/benchmark_report.md --out-json docs/benchmark_report.json
 ```
 
+### 5. Expose as a Standard MCP Server (`stdio`)
+
+`repo2video mcp-serve` exposes 4 tools (`inspect_repo`, `inspect_run`, `verify_repo_facts`, `build_repo_video`) over `stdio` with `--allowed-root` path sandboxing and zero `stdout` pollution:
+
+```json
+{
+  "mcpServers": {
+    "repo2video": {
+      "command": "D:\\works\\repo2video\\.venv\\Scripts\\python.exe",
+      "args": [
+        "-m",
+        "repo2video",
+        "mcp-serve",
+        "--runs-dir",
+        "D:\\works\\repo2video\\runs",
+        "--allowed-root",
+        "D:\\works"
+      ]
+    }
+  }
+}
+```
+
 ---
 
 ## Quality & Benchmark Snapshot
