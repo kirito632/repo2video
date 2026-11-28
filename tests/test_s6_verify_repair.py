@@ -24,6 +24,13 @@ from repo2video.contracts import (
     build_timeline_contract,
 )
 from repo2video.infra.atomic_io import sha256_text
+from repo2video.infra.cancellation import (
+    CancellationToken,
+    is_cancelled,
+    reset_current_token,
+    set_current_token,
+)
+from repo2video.infra.concurrency import OperationCancelledError, run_bounded_parallel
 from repo2video.infra.llm import ScriptedLLMClient
 from repo2video.orchestrator import RunWorkspace
 from repo2video.stages.s6_verify_repair import SingleScenePatch, run_s6_verify_repair
@@ -34,6 +41,7 @@ class _FakeGateARunner:
     def __init__(self, failing_scene_attempts: dict[tuple[str, int], list[GateDiagnostic]]) -> None:
         self.failing_scene_attempts = failing_scene_attempts
         self.calls: list[tuple[str, int]] = []
+        self.batch_calls: list[tuple[list[str], int]] = []
 
     def verify_scenes(
         self,
@@ -43,6 +51,7 @@ class _FakeGateARunner:
         attempt_index: int,
         workspace_root: Path,
     ) -> dict[str, GateACheckOutput]:
+        self.batch_calls.append((list(scene_ids), attempt_index))
         out: dict[str, GateACheckOutput] = {}
         for sid in scene_ids:
             self.calls.append((sid, attempt_index))
@@ -237,3 +246,52 @@ def test_s6_skip_gate_b_records_none_vlm_scores(tmp_path: Path) -> None:
     assert ledger.total_gate_b_runs == 0
     assert ledger.quality_summary.mean_visual_quality_score is None
     assert ledger.quality_summary.mean_narrative_alignment_score is None
+
+
+def test_s6_all_pass_calls_verify_scenes_once(tmp_path: Path) -> None:
+    manifest, fs, script, timeline, dsl = _build_stage_inputs(tmp_path)
+    ws = RunWorkspace(tmp_path / "runs" / "s6_batch_ok", run_id="s6_batch_ok", target_input="local")
+    runner = _FakeGateARunner({})
+    llm = ScriptedLLMClient()
+
+    _, ledger, _ = run_s6_verify_repair(
+        manifest,
+        fs,
+        script,
+        timeline,
+        dsl,
+        "d" * 64,
+        ws,
+        llm,
+        runner,
+        skip_gate_b=True,
+    )
+    assert len(runner.batch_calls) == 1
+    assert runner.batch_calls[0][1] == 0
+    assert len(runner.batch_calls[0][0]) == len(dsl.scenes)
+    assert ledger.total_gate_a_runs == 1
+    assert [r.scene_id for r in ledger.scenes] == [s.scene_id for s in dsl.scenes]
+
+
+def test_run_bounded_parallel_propagates_cancellation_and_preserves_order() -> None:
+    import pytest
+
+    token = CancellationToken()
+    handle = set_current_token(token)
+    try:
+        # 1. Preserves input order across worker threads
+        results = run_bounded_parallel([1, 2, 3, 4], lambda x: x * 10, max_workers=4)
+        assert results == [10, 20, 30, 40]
+
+        # 2. Propagates ContextVar CancellationToken into worker threads
+        def _worker(x: int) -> int:
+            if x == 0:
+                token.cancel("stop")
+            if is_cancelled():
+                raise OperationCancelledError("worker saw cancellation")
+            return x
+
+        with pytest.raises(OperationCancelledError):
+            run_bounded_parallel([0, 1, 2, 3], _worker, max_workers=2)
+    finally:
+        reset_current_token(handle)

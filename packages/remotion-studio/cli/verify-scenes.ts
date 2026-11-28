@@ -20,6 +20,8 @@ interface VerifyCliArgs {
   readonly attemptIndex: number;
   readonly sheetsDir: string;
   readonly outPath: string;
+  readonly serveUrl?: string;
+  readonly bundleCacheDir?: string;
 }
 
 function parseArgs(argv: string[]): VerifyCliArgs {
@@ -28,6 +30,8 @@ function parseArgs(argv: string[]): VerifyCliArgs {
   let attemptIndex = 0;
   let sheetsDir = "";
   let outPath = "";
+  let serveUrl: string | undefined;
+  let bundleCacheDir: string | undefined;
 
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
@@ -41,15 +45,27 @@ function parseArgs(argv: string[]): VerifyCliArgs {
       sheetsDir = path.resolve(argv[++i]!);
     } else if (flag === "--out" && argv[i + 1]) {
       outPath = path.resolve(argv[++i]!);
+    } else if (flag === "--serve-url" && argv[i + 1]) {
+      serveUrl = argv[++i]!;
+    } else if (flag === "--bundle-cache-dir" && argv[i + 1]) {
+      bundleCacheDir = path.resolve(argv[++i]!);
     }
   }
 
   if (!bundlePath || !sheetsDir || !outPath) {
     throw new Error(
-      "Usage: verify-scenes --bundle <render_bundle.json> --scenes s01,s02 --attempt 0 --sheets-dir <dir> --out <out.json>",
+      "Usage: verify-scenes --bundle <render_bundle.json> --scenes s01,s02 --attempt 0 --sheets-dir <dir> --out <out.json> [--serve-url <dir>] [--bundle-cache-dir <dir>]",
     );
   }
-  return { bundlePath, sceneIds, attemptIndex, sheetsDir, outPath };
+  return {
+    bundlePath,
+    sceneIds,
+    attemptIndex,
+    sheetsDir,
+    outPath,
+    ...(serveUrl ? { serveUrl } : {}),
+    ...(bundleCacheDir ? { bundleCacheDir } : {}),
+  };
 }
 
 function resolveBrowserExecutable(): string | undefined {
@@ -66,16 +82,23 @@ function resolveBrowserExecutable(): string | undefined {
   return candidates.find((p) => fs.existsSync(p));
 }
 
-async function main(): Promise<void> {
-  const { bundlePath, sceneIds, attemptIndex, sheetsDir, outPath } = parseArgs(process.argv.slice(2));
-  const renderBundle = JSON.parse(fs.readFileSync(bundlePath, "utf-8")) as RenderBundle;
-
-  const targetScenes =
-    sceneIds.length > 0 ? sceneIds : renderBundle.storyboard.scenes.map((s) => s.scene_id);
-
+async function resolveServeUrl(
+  serveUrlArg?: string,
+  bundleCacheDir?: string,
+): Promise<string> {
+  if (serveUrlArg) {
+    return serveUrlArg;
+  }
+  if (bundleCacheDir && fs.existsSync(path.join(bundleCacheDir, "index.html"))) {
+    return bundleCacheDir;
+  }
   const entryPoint = path.resolve(import.meta.dirname, "../src/entry.ts");
-  const serveUrl = await bundleProject({
+  if (bundleCacheDir) {
+    fs.mkdirSync(bundleCacheDir, { recursive: true });
+  }
+  return bundleProject({
     entryPoint,
+    ...(bundleCacheDir ? { outDir: bundleCacheDir } : {}),
     webpackOverride: (config) => ({
       ...config,
       resolve: {
@@ -88,6 +111,24 @@ async function main(): Promise<void> {
       },
     }),
   });
+}
+
+async function main(): Promise<void> {
+  const {
+    bundlePath,
+    sceneIds,
+    attemptIndex,
+    sheetsDir,
+    outPath,
+    serveUrl: serveUrlArg,
+    bundleCacheDir,
+  } = parseArgs(process.argv.slice(2));
+  const renderBundle = JSON.parse(fs.readFileSync(bundlePath, "utf-8")) as RenderBundle;
+
+  const targetScenes =
+    sceneIds.length > 0 ? sceneIds : renderBundle.storyboard.scenes.map((s) => s.scene_id);
+
+  const serveUrl = await resolveServeUrl(serveUrlArg, bundleCacheDir);
   const inputProps = { bundle: renderBundle, emitAuditSnapshot: true };
 
   const browserExecutable = resolveBrowserExecutable();

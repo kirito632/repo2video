@@ -6,6 +6,7 @@ import difflib
 import json
 from collections.abc import Sequence
 from contextlib import nullcontext
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
@@ -19,6 +20,7 @@ from repo2video.contracts import (
     NarrativeBeatScript,
     RenderBundle,
     RepoManifest,
+    SceneArchetypeId,
     SceneSpec,
     SceneVerificationRecord,
     StageFingerprint,
@@ -30,6 +32,7 @@ from repo2video.contracts import (
     degrade_scene_to_safe_archetype,
 )
 from repo2video.infra.atomic_io import atomic_write_json, canonical_json_sha256, sha256_text
+from repo2video.infra.concurrency import run_bounded_parallel
 from repo2video.infra.llm import LLMClientProtocol
 from repo2video.infra.process_control import run_managed_command
 from repo2video.infra.tracing import TraceWriter
@@ -83,6 +86,7 @@ class RemotionPlaywrightGateARunner:
         )
         cli_script = self.studio_dir / "cli" / "verify-scenes.ts"
         out_json = workspace_root / "artifacts" / f".gate_a_out_attempt_{attempt_index}.json"
+        bundle_cache_dir = workspace_root / "artifacts" / ".remotion_bundle"
 
         res = run_managed_command(
             [
@@ -98,6 +102,8 @@ class RemotionPlaywrightGateARunner:
                 str(workspace_root / "media" / "contact_sheets"),
                 "--out",
                 str(out_json),
+                "--bundle-cache-dir",
+                str(bundle_cache_dir),
             ],
             cwd=self.studio_dir,
             timeout_seconds=120.0,
@@ -222,6 +228,20 @@ def _run_gate_b_review(
     return llm.respond_vision_structured(messages, [contact_sheet_path], VLMReviewVerdict, temperature=0.1)
 
 
+@dataclass
+class _SceneVerifyState:
+    index: int
+    scene_id: str
+    initial_arch: SceneArchetypeId
+    current_scene: SceneSpec
+    attempts: list[GateSceneAttempt] = field(default_factory=list)
+    degraded: bool = False
+    degrade_reason: str = ""
+    gate_a_passed: bool = False
+    gate_b_passed: bool = False
+    latest_sheet_rel: str | None = None
+
+
 def run_s6_verify_repair(
     repo_manifest: RepoManifest,
     fact_store: FactStore,
@@ -311,41 +331,48 @@ def run_s6_verify_repair(
             ),
         )
 
-    for idx, scene in enumerate(working_dsl.scenes):
-        initial_arch = scene.archetype
-        current_scene = scene
-        attempts: list[GateSceneAttempt] = []
-        degraded = False
-        degrade_reason = ""
-        gate_a_passed = False
-        latest_sheet_rel: str | None = None
+    scene_order = [s.scene_id for s in working_dsl.scenes]
+    states: dict[str, _SceneVerifyState] = {
+        scene.scene_id: _SceneVerifyState(
+            index=idx,
+            scene_id=scene.scene_id,
+            initial_arch=scene.archetype,
+            current_scene=scene,
+        )
+        for idx, scene in enumerate(working_dsl.scenes)
+    }
 
-        # --- Phase 1: Gate A (Deterministic DOM Geometry, max_gate_a_retries=2) ---
-        for a_try in range(max_gate_a_retries + 1):
-            working_dsl.scenes[idx] = current_scene
-            gate_a_map = gate_a_runner.verify_scenes(
-                _build_bundle(working_dsl),
-                [current_scene.scene_id],
-                attempt_index=a_try,
-                workspace_root=workspace.root,
-            )
-            total_gate_a_runs += 1
-            ga = gate_a_map[current_scene.scene_id]
-            latest_sheet_rel = ga.contact_sheet_rel_path
+    # --- Phase 1: Batch Gate A (Attempt 0 all scenes -> parallel repair -> changed subset recheck) ---
+    pending_a_ids = list(scene_order)
+    for a_try in range(max_gate_a_retries + 1):
+        if not pending_a_ids:
+            break
+        gate_a_map = gate_a_runner.verify_scenes(
+            _build_bundle(working_dsl),
+            pending_a_ids,
+            attempt_index=a_try,
+            workspace_root=workspace.root,
+        )
+        total_gate_a_runs += 1
+
+        to_repair_a: list[tuple[str, GateACheckOutput]] = []
+        for sid in pending_a_ids:
+            state = states[sid]
+            ga = gate_a_map[sid]
+            state.latest_sheet_rel = ga.contact_sheet_rel_path
             if trace is not None:
                 trace.record_gate_check(
-                    scene_id=current_scene.scene_id,
+                    scene_id=sid,
                     gate="gate_a",
                     attempt=a_try,
                     passed=ga.passed,
                     issue_count=len(ga.diagnostics),
                     issues=[d.model_dump(mode="json") for d in ga.diagnostics],
                 )
-
             if ga.passed:
                 if a_try == 0:
                     first_pass_a_count += 1
-                attempts.append(
+                state.attempts.append(
                     GateSceneAttempt(
                         attempt_index=a_try,
                         gate="gate_a",
@@ -353,11 +380,9 @@ def run_s6_verify_repair(
                         contact_sheet_rel_path=ga.contact_sheet_rel_path,
                     )
                 )
-                gate_a_passed = True
-                break
-
-            if a_try >= max_gate_a_retries:
-                attempts.append(
+                state.gate_a_passed = True
+            elif a_try >= max_gate_a_retries:
+                state.attempts.append(
                     GateSceneAttempt(
                         attempt_index=a_try,
                         gate="gate_a",
@@ -366,140 +391,205 @@ def run_s6_verify_repair(
                         diagnostics=ga.diagnostics,
                     )
                 )
-                break
+            else:
+                to_repair_a.append((sid, ga))
 
-            with trace.llm_stage_scope("s6_verify_repair") if trace is not None else nullcontext():
-                patched, summary = _patch_scene_for_gate_a(
-                    current_scene, ga, fact_store, timeline, script, llm
-                )
-            candidate_dsl = working_dsl.model_copy(deep=True)
-            candidate_dsl.scenes[idx] = patched
-            candidate_dsl.validate_against_contracts(fact_store, timeline, script=script)
-
-            attempts.append(
-                GateSceneAttempt(
-                    attempt_index=a_try,
-                    gate="gate_a",
-                    passed=False,
-                    contact_sheet_rel_path=ga.contact_sheet_rel_path,
-                    diagnostics=ga.diagnostics,
-                    patch_summary=summary,
-                    unified_dsl_diff=_unified_diff(current_scene, patched, current_scene.scene_id),
-                    before_dsl_sha256=sha256_text(current_scene.model_dump_json()),
-                    after_dsl_sha256=sha256_text(patched.model_dump_json()),
-                )
-            )
-            current_scene = patched
-
-        # --- Phase 2: Gate B (VLM Visual + Narrative Alignment, only if Gate A passed) ---
-        gate_b_passed = skip_gate_b or not gate_a_passed
-        if gate_a_passed and not skip_gate_b and latest_sheet_rel:
-            for b_try in range(max_gate_b_retries + 1):
-                if latest_sheet_rel is None:
-                    break
-                sheet_abs = workspace.root / latest_sheet_rel
-                with trace.llm_stage_scope("s6_verify_repair") if trace is not None else nullcontext():
-                    verdict = _run_gate_b_review(current_scene, script, sheet_abs, llm)
-                total_gate_b_runs += 1
-                visual_scores.append(verdict.visual_quality_score)
-                alignment_scores.append(verdict.narrative_alignment_score)
-
-                if trace is not None:
-                    trace.record_gate_check(
-                        scene_id=current_scene.scene_id,
-                        gate="gate_b",
-                        attempt=b_try,
-                        passed=verdict.passed,
-                        issue_count=len(verdict.issues),
-                        issues=[d.model_dump(mode="json") for d in verdict.issues],
+        if to_repair_a:
+            def _repair_a_worker(item: tuple[str, GateACheckOutput]) -> tuple[SceneSpec, str]:
+                sid_w, ga_w = item
+                with (
+                    trace.llm_stage_scope("s6_verify_repair")
+                    if trace is not None
+                    else nullcontext()
+                ):
+                    return _patch_scene_for_gate_a(
+                        states[sid_w].current_scene, ga_w, fact_store, timeline, script, llm
                     )
 
-                if verdict.passed:
-                    attempts.append(
-                        GateSceneAttempt(
-                            attempt_index=b_try,
-                            gate="gate_b",
-                            passed=True,
-                            visual_quality_score=verdict.visual_quality_score,
-                            narrative_alignment_score=verdict.narrative_alignment_score,
-                            contact_sheet_rel_path=latest_sheet_rel,
-                        )
-                    )
-                    gate_b_passed = True
-                    break
-
-                if b_try >= max_gate_b_retries:
-                    attempts.append(
-                        GateSceneAttempt(
-                            attempt_index=b_try,
-                            gate="gate_b",
-                            passed=False,
-                            visual_quality_score=verdict.visual_quality_score,
-                            narrative_alignment_score=verdict.narrative_alignment_score,
-                            contact_sheet_rel_path=latest_sheet_rel,
-                            diagnostics=verdict.issues,
-                        )
-                    )
-                    break
-
-                with trace.llm_stage_scope("s6_verify_repair") if trace is not None else nullcontext():
-                    patched_b, summary_b = _patch_scene_for_gate_b(current_scene, verdict, llm)
+            patched_a_list = run_bounded_parallel(to_repair_a, _repair_a_worker, max_workers=4)
+            for (sid, ga), (patched, summary) in zip(to_repair_a, patched_a_list, strict=True):
+                state = states[sid]
                 candidate_dsl = working_dsl.model_copy(deep=True)
-                candidate_dsl.scenes[idx] = patched_b
+                candidate_dsl.scenes[state.index] = patched
                 candidate_dsl.validate_against_contracts(fact_store, timeline, script=script)
-
-                # Mandatory Gate A re-check after any Gate B patch!
-                working_dsl.scenes[idx] = patched_b
-                recheck_map = gate_a_runner.verify_scenes(
-                    _build_bundle(working_dsl),
-                    [patched_b.scene_id],
-                    attempt_index=100 + b_try,
-                    workspace_root=workspace.root,
+                state.attempts.append(
+                    GateSceneAttempt(
+                        attempt_index=a_try,
+                        gate="gate_a",
+                        passed=False,
+                        contact_sheet_rel_path=ga.contact_sheet_rel_path,
+                        diagnostics=ga.diagnostics,
+                        patch_summary=summary,
+                        unified_dsl_diff=_unified_diff(state.current_scene, patched, sid),
+                        before_dsl_sha256=sha256_text(state.current_scene.model_dump_json()),
+                        after_dsl_sha256=sha256_text(patched.model_dump_json()),
+                    )
                 )
-                total_gate_a_runs += 1
-                recheck = recheck_map[patched_b.scene_id]
-                latest_sheet_rel = recheck.contact_sheet_rel_path
+                state.current_scene = patched
+                working_dsl.scenes[state.index] = patched
 
-                attempts.append(
+        pending_a_ids = [sid for sid, _ in to_repair_a]
+
+    # --- Phase 2: Bounded-Parallel Gate B + Batch Mandatory Gate A Recheck ---
+    for sid in scene_order:
+        state = states[sid]
+        state.gate_b_passed = skip_gate_b or not state.gate_a_passed
+
+    pending_b_ids = [
+        sid
+        for sid in scene_order
+        if states[sid].gate_a_passed and not skip_gate_b and states[sid].latest_sheet_rel
+    ]
+    for b_try in range(max_gate_b_retries + 1):
+        if not pending_b_ids:
+            break
+
+        def _review_b_worker(sid_w: str) -> VLMReviewVerdict:
+            sheet_rel = states[sid_w].latest_sheet_rel
+            assert sheet_rel is not None
+            sheet_abs = workspace.root / sheet_rel
+            with (
+                trace.llm_stage_scope("s6_verify_repair")
+                if trace is not None
+                else nullcontext()
+            ):
+                return _run_gate_b_review(states[sid_w].current_scene, script, sheet_abs, llm)
+
+        verdicts = run_bounded_parallel(pending_b_ids, _review_b_worker, max_workers=4)
+        to_repair_b: list[tuple[str, VLMReviewVerdict]] = []
+
+        for sid, verdict in zip(pending_b_ids, verdicts, strict=True):
+            state = states[sid]
+            total_gate_b_runs += 1
+            visual_scores.append(verdict.visual_quality_score)
+            alignment_scores.append(verdict.narrative_alignment_score)
+
+            if trace is not None:
+                trace.record_gate_check(
+                    scene_id=sid,
+                    gate="gate_b",
+                    attempt=b_try,
+                    passed=verdict.passed,
+                    issue_count=len(verdict.issues),
+                    issues=[d.model_dump(mode="json") for d in verdict.issues],
+                )
+
+            if verdict.passed:
+                state.attempts.append(
+                    GateSceneAttempt(
+                        attempt_index=b_try,
+                        gate="gate_b",
+                        passed=True,
+                        visual_quality_score=verdict.visual_quality_score,
+                        narrative_alignment_score=verdict.narrative_alignment_score,
+                        contact_sheet_rel_path=state.latest_sheet_rel,
+                    )
+                )
+                state.gate_b_passed = True
+            elif b_try >= max_gate_b_retries:
+                state.attempts.append(
                     GateSceneAttempt(
                         attempt_index=b_try,
                         gate="gate_b",
                         passed=False,
                         visual_quality_score=verdict.visual_quality_score,
                         narrative_alignment_score=verdict.narrative_alignment_score,
-                        contact_sheet_rel_path=latest_sheet_rel,
+                        contact_sheet_rel_path=state.latest_sheet_rel,
+                        diagnostics=verdict.issues,
+                    )
+                )
+            else:
+                to_repair_b.append((sid, verdict))
+
+        next_pending_b: list[str] = []
+        if to_repair_b:
+            def _repair_b_worker(item: tuple[str, VLMReviewVerdict]) -> tuple[SceneSpec, str]:
+                sid_w, verdict_w = item
+                with (
+                    trace.llm_stage_scope("s6_verify_repair")
+                    if trace is not None
+                    else nullcontext()
+                ):
+                    return _patch_scene_for_gate_b(states[sid_w].current_scene, verdict_w, llm)
+
+            patched_b_list = run_bounded_parallel(to_repair_b, _repair_b_worker, max_workers=4)
+            recheck_ids: list[str] = []
+            for (sid, _), (patched_b, _) in zip(to_repair_b, patched_b_list, strict=True):
+                state = states[sid]
+                candidate_dsl = working_dsl.model_copy(deep=True)
+                candidate_dsl.scenes[state.index] = patched_b
+                candidate_dsl.validate_against_contracts(fact_store, timeline, script=script)
+                working_dsl.scenes[state.index] = patched_b
+                recheck_ids.append(sid)
+
+            recheck_map = gate_a_runner.verify_scenes(
+                _build_bundle(working_dsl),
+                recheck_ids,
+                attempt_index=100 + b_try,
+                workspace_root=workspace.root,
+            )
+            total_gate_a_runs += 1
+
+            for (sid, verdict), (patched_b, summary_b) in zip(
+                to_repair_b, patched_b_list, strict=True
+            ):
+                state = states[sid]
+                recheck = recheck_map[sid]
+                state.latest_sheet_rel = recheck.contact_sheet_rel_path
+                state.attempts.append(
+                    GateSceneAttempt(
+                        attempt_index=b_try,
+                        gate="gate_b",
+                        passed=False,
+                        visual_quality_score=verdict.visual_quality_score,
+                        narrative_alignment_score=verdict.narrative_alignment_score,
+                        contact_sheet_rel_path=recheck.contact_sheet_rel_path,
                         diagnostics=verdict.issues if recheck.passed else recheck.diagnostics,
                         patch_summary=summary_b,
-                        unified_dsl_diff=_unified_diff(current_scene, patched_b, current_scene.scene_id),
-                        before_dsl_sha256=sha256_text(current_scene.model_dump_json()),
+                        unified_dsl_diff=_unified_diff(state.current_scene, patched_b, sid),
+                        before_dsl_sha256=sha256_text(state.current_scene.model_dump_json()),
                         after_dsl_sha256=sha256_text(patched_b.model_dump_json()),
                     )
                 )
                 if not recheck.passed:
-                    # Reject Gate B patch that broke Gate A geometry
-                    working_dsl.scenes[idx] = current_scene
-                    gate_b_passed = False
-                    break
-                current_scene = patched_b
+                    working_dsl.scenes[state.index] = state.current_scene
+                    state.gate_b_passed = False
+                else:
+                    state.current_scene = patched_b
+                    next_pending_b.append(sid)
 
-        # --- Phase 3: Deterministic Safe Fallback on Exhaustion ---
-        if not gate_a_passed or not gate_b_passed:
+        pending_b_ids = next_pending_b
+
+    # --- Phase 3: Batch Deterministic Safe Fallback on Exhaustion ---
+    fallback_ids = [
+        sid for sid in scene_order if not states[sid].gate_a_passed or not states[sid].gate_b_passed
+    ]
+    if fallback_ids:
+        degraded_map: dict[str, tuple[SceneSpec, str]] = {}
+        for sid in fallback_ids:
+            state = states[sid]
             degraded_scene, reason = degrade_scene_to_safe_archetype(
-                current_scene, fact_store, timing_map[current_scene.scene_id]
+                state.current_scene, fact_store, timing_map[sid]
             )
-            degraded = True
-            degrade_reason = reason
-            working_dsl.scenes[idx] = degraded_scene
-            working_dsl.validate_against_contracts(fact_store, timeline, script=script)
+            degraded_map[sid] = (degraded_scene, reason)
+            state.degraded = True
+            state.degrade_reason = reason
+            working_dsl.scenes[state.index] = degraded_scene
 
-            final_ga = gate_a_runner.verify_scenes(
-                _build_bundle(working_dsl),
-                [degraded_scene.scene_id],
-                attempt_index=999,
-                workspace_root=workspace.root,
-            )[degraded_scene.scene_id]
-            total_gate_a_runs += 1
-            attempts.append(
+        working_dsl.validate_against_contracts(fact_store, timeline, script=script)
+        final_ga_map = gate_a_runner.verify_scenes(
+            _build_bundle(working_dsl),
+            fallback_ids,
+            attempt_index=999,
+            workspace_root=workspace.root,
+        )
+        total_gate_a_runs += 1
+
+        for sid in fallback_ids:
+            state = states[sid]
+            degraded_scene, reason = degraded_map[sid]
+            final_ga = final_ga_map[sid]
+            state.attempts.append(
                 GateSceneAttempt(
                     attempt_index=999,
                     gate="gate_a",
@@ -507,31 +597,31 @@ def run_s6_verify_repair(
                     contact_sheet_rel_path=final_ga.contact_sheet_rel_path,
                     diagnostics=final_ga.diagnostics,
                     patch_summary=f"SafeFallback: {reason}",
-                    unified_dsl_diff=_unified_diff(
-                        current_scene, degraded_scene, current_scene.scene_id
-                    ),
-                    before_dsl_sha256=sha256_text(current_scene.model_dump_json()),
+                    unified_dsl_diff=_unified_diff(state.current_scene, degraded_scene, sid),
+                    before_dsl_sha256=sha256_text(state.current_scene.model_dump_json()),
                     after_dsl_sha256=sha256_text(degraded_scene.model_dump_json()),
                 )
             )
             if trace is not None:
                 trace.record_scene_degraded(
-                    scene_id=degraded_scene.scene_id,
-                    from_archetype=initial_arch,
+                    scene_id=sid,
+                    from_archetype=state.initial_arch,
                     to_archetype=degraded_scene.archetype,
                     reason=reason,
                 )
-            current_scene = degraded_scene
+            state.current_scene = degraded_scene
 
-        working_dsl.scenes[idx] = current_scene
+    for sid in scene_order:
+        state = states[sid]
+        working_dsl.scenes[state.index] = state.current_scene
         scene_records.append(
             SceneVerificationRecord(
-                scene_id=current_scene.scene_id,
-                initial_archetype=initial_arch,
-                final_archetype=current_scene.archetype,
-                degraded=degraded,
-                degrade_reason=degrade_reason,
-                attempts=attempts,
+                scene_id=sid,
+                initial_archetype=state.initial_arch,
+                final_archetype=state.current_scene.archetype,
+                degraded=state.degraded,
+                degrade_reason=state.degrade_reason,
+                attempts=state.attempts,
             )
         )
 

@@ -91,7 +91,7 @@
     - Live Gate: 使用多模态模型（Gemini / OpenAI Vision）跑通真实 Gate B 审查并产出非空评分（于 Task `4.4` / `7.1` 实测）。
 
 - [ ] 4. 端到端性能砍半：预打包复用与跨线程安全有界并发 (`M7`: `O4`)
-  - [ ] 4.1 抽取跨线程取消辅助器，消除 S6 逐镜重复打包/冷启 Chromium 并实现有界并发修复
+  - [x] 4.1 抽取跨线程取消辅助器，消除 S6 逐镜重复打包/冷启 Chromium 并实现有界并发修复
     - Meta: `Track: R | Redlines: #6 | Verify: full | Depends on: 3.3, 3.4`
     - Files: `repo2video/infra/concurrency.py` (new), `packages/remotion-studio/cli/verify-scenes.ts`, `repo2video/stages/s6_verify_repair.py`, `repo2video/evals/fault_cases.py`, `tests/test_s6_verify_repair.py` (+ sync: `ai-workflow/STATES.md`)
     - Spec:

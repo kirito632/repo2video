@@ -32,8 +32,9 @@
 - 错误: 指纹的 `stage_name` 与目标阶段不一致 → `ValueError`
 
 ### 模块: 双闸门验证 GateVerification
-- Owner: `repo2video/stages/s6_verify_repair.py`（`S6_STAGE_VERSION = "1.1"`）；契约 `contracts/verification.py`
-- States: `Gate A`（稳态 + 动效扫描，`audit_group`/`overlap_policy`，最多 2 次补丁）→ `Gate B`（单次 VLM：视觉质量 + 叙事对齐，最多 2 次补丁，且必须重跑 Gate A；跳过时均分为 `None`）→ `safe-mode`（确定性回退模板）
+- Owner: `repo2video/stages/s6_verify_repair.py`（`S6_STAGE_VERSION = "1.1"`）；契约 `contracts/verification.py`；并发器 `infra/concurrency.py::run_bounded_parallel`
+- States: `Gate A`（全量批量稳态 + 动效扫描，`audit_group`/`overlap_policy`，失败子集经 `run_bounded_parallel(max_workers=4)` 并发修复 + 仅变更子集复检，最多 2 次补丁）→ `Gate B`（并发 VLM：视觉质量 + 叙事对齐，最多 2 次补丁，且必须批量重跑 Gate A；跳过时均分为 `None`）→ `safe-mode`（确定性回退模板）
+- 并发/防重/取消/幂等: `run_bounded_parallel` 经 `contextvars.copy_context().run` 跨线程传播 `CancellationToken`，结果按原始 `scene_id` 顺序确定性归并；`verify-scenes.ts` 复用 `--bundle-cache-dir` / `--serve-url` 最多打包一次
 - 跃迁: `Gate A` + 通过 → `Gate B`；`Gate A/B` + 补丁耗尽仍失败 → `safe-mode`
 - 恢复: 以 `GateVerificationLedger` 为事实源；补丁仅限场景局部 JSON
 - 错误码: 暂无
