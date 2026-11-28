@@ -419,3 +419,29 @@ def test_benchmark_report_excludes_discarded_resume_attempts_and_renders_cost(
     assert "Total Cost ($)" in md
     assert "3000/700/700 (3700)" in md
     assert "$0.0120" in md
+
+
+def test_benchmark_report_renders_vlm_columns_and_skipped(tmp_path: Path) -> None:
+    runs_dir = tmp_path / "runs"
+    run_dir = _write_synthetic_run(
+        runs_dir,
+        run_id="r_skip",
+        repo_name="demo",
+        language="Python",
+        commit_sha="a" * 40,
+        gate_a_first_pass=1.0,
+        degraded=0,
+        sync_err_ms=2.0,
+    )
+    ledger_path = run_dir / "artifacts" / "06_gate_ledger.json"
+    ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+    ledger["total_gate_b_runs"] = 0
+    ledger["quality_summary"]["mean_visual_quality_score"] = None
+    ledger["quality_summary"]["mean_narrative_alignment_score"] = None
+    ledger_path.write_text(json.dumps(ledger), encoding="utf-8")
+
+    scoreboard = build_benchmark_scoreboard([run_dir])
+    md = render_benchmark_markdown(scoreboard)
+    assert "Visual (VLM)" in md
+    assert "Align (VLM)" in md
+    assert "| skipped | skipped |" in md

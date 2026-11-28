@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { RenderBundle, VerifiedFact } from "@repo2video/schema";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { RenderBundle, ThreeAxisQualitySummary, VerifiedFact } from "@repo2video/schema";
+import { ThreeAxisScorecard } from "../src/components/ThreeAxisScorecard.tsx";
 import {
   formatClaimBadge,
   normalizeContactSheetPath,
@@ -167,4 +170,43 @@ test("resolveActiveAuditContext syncs scene, beat, and active facts by global 30
   const ctx2 = resolveActiveAuditContext(bundle, 75);
   assert.equal(ctx2.beat?.beat_id, "s01_b02");
   assert.equal(ctx2.facts[0]?.claim_status, "author_claimed");
+});
+
+test("ThreeAxisScorecard renders Skipped when VLM scores are null and formatted scores when present", () => {
+  (globalThis as { React?: typeof React }).React = React;
+  const baseSummary: ThreeAxisQualitySummary = {
+    verified_fact_count: 4,
+    author_claimed_fact_count: 1,
+    fact_citation_coverage_ratio: 1,
+    max_audio_sync_error_ms: 3.5,
+    gate_a_first_pass_rate: 1,
+    mean_visual_quality_score: null,
+    degraded_scene_count: 0,
+    deterministic_entity_coverage_ratio: 1,
+    mean_narrative_alignment_score: null,
+  };
+
+  const skippedHtml = renderToStaticMarkup(
+    React.createElement(ThreeAxisScorecard, {
+      summary: baseSummary,
+      totalGateARuns: 4,
+      totalGateBRuns: 0,
+    }),
+  );
+  assert.match(skippedHtml, /Skipped/);
+  assert.doesNotMatch(skippedHtml, /9\.0 \/ 10/);
+
+  const scoredHtml = renderToStaticMarkup(
+    React.createElement(ThreeAxisScorecard, {
+      summary: {
+        ...baseSummary,
+        mean_visual_quality_score: 8.5,
+        mean_narrative_alignment_score: 9.2,
+      },
+      totalGateARuns: 4,
+      totalGateBRuns: 4,
+    }),
+  );
+  assert.match(scoredHtml, /8\.5 \/ 10/);
+  assert.match(scoredHtml, /9\.2 \/ 10/);
 });

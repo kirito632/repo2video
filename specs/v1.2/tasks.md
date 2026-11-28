@@ -50,8 +50,8 @@
     - Live Gate: 真实仓库隔离 Ablation 完成（Uncached Prompt `-13.3%`、KV 命中率 `69.4%`、单条事实成本 `-6.0%`、验真事实 `10 -> 12`）。
     - Archive: [20261127-s2-context-compaction.md](../../docs/changes/20261127-s2-context-compaction.md)
 
-- [ ] 3. 根治 Gate A 布局缺陷、补齐热 Chromium 多帧拼图并闭环 Gate B (`M7`: `O3`)
-  - [ ] 3.1 修复画布/字幕隔离与 `DiagramSlotCanvas` 节点溢出，并将前端单测接入主验证门禁
+- [x] 3. 根治 Gate A 布局缺陷、补齐热 Chromium 多帧拼图并闭环 Gate B (`M7`: `O3`)
+  - [x] 3.1 修复画布/字幕隔离与 `DiagramSlotCanvas` 节点溢出，并将前端单测接入主验证门禁
     - Meta: `Track: R | Redlines: #1, #5, #7 | Verify: full | Depends on: none`
     - Files: `packages/remotion-studio/src/chrome/VideoCanvas.tsx`, `packages/remotion-studio/src/chrome/SyncedCaptionOverlay.tsx`, `packages/remotion-studio/src/primitives/DiagramSlotCanvas.tsx`, `packages/remotion-studio/tests/domAudit.test.ts`, `packages/remotion-studio/package.json` (+ gate sync: `AGENTS.md`, `ai-workflow/MEMORY.md`, `scripts/ai_verify.py`, `tests/test_ai_verify.py`)
     - Spec:
@@ -60,7 +60,7 @@
       - 修复 `packages/remotion-studio/package.json` 的 `"test"` 同时执行 `tests/layout.test.ts` 与 `tests/domAudit.test.ts`，并将 `remotion-studio` 与 `showroom-web` 的离线 `tsx --test` 命令纳入 `AGENTS.md`、`MEMORY.md` 与 `ai_verify.py` 命令键映射（详参 [design.md §2.2](design.md)）。
     - Offline Gate: `ai_verify.py --scope full`（含新增前端 `tsx --test` 门禁）全绿；新增几何单测覆盖 2 行中英文字幕安全边界与 4 节点 `LR` 窄宽折行零溢出。
 
-  - [ ] 3.2 适配四大场景 `655px` 垂直高度预算、焦点行滑动窗口与 S6 保底降级真过检
+  - [x] 3.2 适配四大场景 `655px` 垂直高度预算、焦点行滑动窗口与 S6 保底降级真过检
     - Meta: `Track: R | Redlines: #1, #6 | Verify: full | Depends on: 3.1`
     - Files: `packages/remotion-studio/src/scenes/HeroHookScene.tsx`, `packages/remotion-studio/src/scenes/TopologyFlowScene.tsx`, `packages/remotion-studio/src/scenes/CodeSpotlightScene.tsx`, `packages/remotion-studio/src/scenes/SplitMechanismScene.tsx`, `repo2video/stages/s6_verify_repair.py` (+ test: `tests/test_s6_verify_repair.py`)
     - Spec:
@@ -71,7 +71,7 @@
     - Offline Gate: 前后端单测与三套 `tsc` 全通过；`test_s6_verify_repair.py` 验证保底镜失败时 `all_passed_or_degraded == False`、正常保底模板 100% 通过几何校验。
     - Live Gate: 在既有真实仓库 DSL 上复测 Gate A 首过率 `>= 80%`，触发保底降级的场景 `final_ga.passed == True`（于 Task `4.4` Checkpoint 实测核验）。
 
-  - [ ] 3.3 基于热 Chromium 零新原生依赖合成多 Beat 标注 Contact Sheet
+  - [x] 3.3 基于热 Chromium 零新原生依赖合成多 Beat 标注 Contact Sheet
     - Meta: `Track: R | Redlines: #1, #6 | Verify: full | Depends on: 3.2`
     - Files: `packages/remotion-studio/cli/verify-scenes.ts`, `packages/remotion-studio/tests/domAudit.test.ts`
     - Spec:
@@ -80,7 +80,7 @@
     - Offline Gate: 网格排版布局纯函数与 `tsc` 校验通过；单场景 1 Beat / 多 Beat 拼图尺寸与标签元数据单测通过。
     - Live Gate: 实测生成的 Contact Sheet PNG 清晰包含多 Beat 演进画面与帧标签（于 Task `4.4` Checkpoint 核验）。
 
-  - [ ] 3.4 演进 `ThreeAxisQualitySummary` 可空分值契约，全链路消除 `skip_gate_b` 假 `9.0` 分
+  - [x] 3.4 演进 `ThreeAxisQualitySummary` 可空分值契约，全链路消除 `skip_gate_b` 假 `9.0` 分
     - Meta: `Track: R | Redlines: #1, #2, #4 | Verify: full | Depends on: 3.3`
     - Files: `repo2video/contracts/verification.py`, `repo2video/stages/s6_verify_repair.py`, `repo2video/evals/benchmark_report.py`, `packages/showroom-web/src/components/ThreeAxisScorecard.tsx`, `packages/showroom-web/tests/auditContext.test.ts` (+ generated: `packages/schema/src/generated.ts`, `packages/schema/schemas/*.json`, `packages/showroom-web/dist/**`; tests & sync: `tests/test_s6_verify_repair.py`, `tests/test_benchmark_report.py`, `ai-workflow/STATES.md`)
     - Spec:

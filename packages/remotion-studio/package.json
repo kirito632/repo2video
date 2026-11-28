@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/layout.test.ts"
+    "test": "tsx --test tests/layout.test.ts tests/domAudit.test.ts"
   },
   "dependencies": {
     "@repo2video/schema": "workspace:*",

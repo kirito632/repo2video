@@ -302,10 +302,18 @@
           "type": "number"
         },
         "mean_visual_quality_score": {
-          "maximum": 10.0,
-          "minimum": 0.0,
-          "title": "Mean Visual Quality Score",
-          "type": "number"
+          "anyOf": [
+            {
+              "maximum": 10.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean Visual Quality Score"
         },
         "degraded_scene_count": {
           "minimum": 0,
@@ -319,10 +327,18 @@
           "type": "number"
         },
         "mean_narrative_alignment_score": {
-          "maximum": 10.0,
-          "minimum": 0.0,
-          "title": "Mean Narrative Alignment Score",
-          "type": "number"
+          "anyOf": [
+            {
+              "maximum": 10.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean Narrative Alignment Score"
         }
       },
       "required": [
@@ -331,10 +347,8 @@
         "fact_citation_coverage_ratio",
         "max_audio_sync_error_ms",
         "gate_a_first_pass_rate",
-        "mean_visual_quality_score",
         "degraded_scene_count",
-        "deterministic_entity_coverage_ratio",
-        "mean_narrative_alignment_score"
+        "deterministic_entity_coverage_ratio"
       ],
       "title": "ThreeAxisQualitySummary",
       "type": "object"

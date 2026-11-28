@@ -7,6 +7,9 @@ import {
   type VerifiedFact,
 } from "@repo2video/schema";
 import { auditProps } from "../audit/auditProps.js";
+import { computeCodeWindowRange } from "../index.js";
+
+export const CODE_SPOTLIGHT_MAX_LINES = 14;
 
 export interface CodeSpotlightSceneProps {
   readonly spec: CodeSpotlightSceneSpec;
@@ -32,6 +35,14 @@ export const CodeSpotlightScene: React.FC<CodeSpotlightSceneProps> = ({
 
   const codeLines = primaryFact.evidence.verbatim_snippet.split("\n");
   const baseLineNo = primaryFact.evidence.start_line;
+  const { startIdx, endIdx } = computeCodeWindowRange(
+    codeLines.length,
+    baseLineNo,
+    CODE_SPOTLIGHT_MAX_LINES,
+    activeStep?.focus_start_line,
+    activeStep?.focus_end_line,
+  );
+  const visibleLines = codeLines.slice(startIdx, endIdx);
   const isVerified = primaryFact.claim_status === "verified";
 
   return (
@@ -83,8 +94,8 @@ export const CodeSpotlightScene: React.FC<CodeSpotlightSceneProps> = ({
             boxShadow: shadows.cardSubtle,
           }}
         >
-          {codeLines.slice(0, 18).map((lineText, idx) => {
-            const lineNo = baseLineNo + idx;
+          {visibleLines.map((lineText, idx) => {
+            const lineNo = baseLineNo + startIdx + idx;
             const inFocus =
               activeStep !== undefined &&
               lineNo >= activeStep.focus_start_line &&

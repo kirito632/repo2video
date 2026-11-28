@@ -34,8 +34,12 @@ Track active milestone progress via [specs/README.md](specs/README.md) (currentl
 node_modules\.bin\tsc.cmd -p packages/schema/tsconfig.json
 node_modules\.bin\tsc.cmd -p packages/remotion-studio/tsconfig.json
 node_modules\.bin\tsc.cmd -p packages/showroom-web/tsconfig.json
+packages\remotion-studio\node_modules\.bin\tsx.cmd --test packages/remotion-studio/tests/layout.test.ts packages/remotion-studio/tests/domAudit.test.ts
+packages\showroom-web\node_modules\.bin\tsx.cmd --test packages/showroom-web/tests/auditContext.test.ts
 ```
 
 ## AI Workflow
 
 AI 结对开发流程见 [ai-workflow/CORE.md](ai-workflow/CORE.md)（闸门、红线、证据标签）；项目命令与状态契约见 [ai-workflow/MEMORY.md](ai-workflow/MEMORY.md)、[ai-workflow/STATES.md](ai-workflow/STATES.md)；基线/交付证据由 `scripts/ai_verify.py` 生成。冲突时以本文件的不变量与验证命令为准。进度主记录见 [specs/README.md](specs/README.md) 指向的活跃 `tasks.md`。
+
+- **按需加载与闸门 2 回调**：禁止在编码阶段提前读取 `ai-workflow/reference/` 或 `record-change`；任务交付时停在闸门 2，附上 `ai_verify.py delivery` 证据与待落盘清单（待回勾的 `tasks.md` 编号 + 待归档 `docs/changes/YYYYMMDD-<slug>.md` 路径），**禁止在用户回复 `验收通过` 前提前回勾 `tasks.md` 或写归档正文**，收到 `验收通过` 后再回调回勾并按需加载 `record-change` 落盘。

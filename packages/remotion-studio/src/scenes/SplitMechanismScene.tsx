@@ -7,7 +7,10 @@ import {
   type VerifiedFact,
 } from "@repo2video/schema";
 import { auditProps } from "../audit/auditProps.js";
+import { computeCodeWindowRange } from "../index.js";
 import { DiagramSlotCanvas } from "../primitives/DiagramSlotCanvas.js";
+
+export const SPLIT_MECHANISM_MAX_LINES = 10;
 
 export interface SplitMechanismSceneProps {
   readonly spec: SplitMechanismSceneSpec;
@@ -32,6 +35,15 @@ export const SplitMechanismScene: React.FC<SplitMechanismSceneProps> = ({
 
   const codeLines = primaryFact.evidence.verbatim_snippet.split("\n");
   const baseLineNo = primaryFact.evidence.start_line;
+  const { startIdx, endIdx } = computeCodeWindowRange(
+    codeLines.length,
+    baseLineNo,
+    SPLIT_MECHANISM_MAX_LINES,
+    activeStep?.focus_start_line,
+    activeStep?.focus_end_line,
+  );
+  const visibleLines = codeLines.slice(startIdx, endIdx);
+  const diagramHeight = spec.heading.length > 36 ? 560 : 610;
 
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column", gap: spacingPx.md }}>
@@ -77,8 +89,8 @@ export const SplitMechanismScene: React.FC<SplitMechanismSceneProps> = ({
           }}
         >
           <div style={{ fontFamily: typography.fontMono, fontSize: 19, lineHeight: typography.lineHeight.code }}>
-            {codeLines.slice(0, 14).map((lineText, idx) => {
-              const lineNo = baseLineNo + idx;
+            {visibleLines.map((lineText, idx) => {
+              const lineNo = baseLineNo + startIdx + idx;
               const inFocus =
                 activeStep !== undefined &&
                 lineNo >= activeStep.focus_start_line &&
@@ -106,6 +118,7 @@ export const SplitMechanismScene: React.FC<SplitMechanismSceneProps> = ({
 
           {activeStep ? (
             <div
+              {...auditProps(`${spec.scene_id}_callout`, "content_card", "strict_no_overlap", spec.scene_id)}
               style={{
                 marginTop: spacingPx.sm,
                 padding: "10px 14px",
@@ -122,14 +135,16 @@ export const SplitMechanismScene: React.FC<SplitMechanismSceneProps> = ({
         </div>
 
         {/* Right: Two-Layer DiagramSlot */}
-        <DiagramSlotCanvas
-          sceneId={spec.scene_id}
-          slot={spec.diagram_slot}
-          beats={beats}
-          localFrame={localFrame}
-          width={940}
-          height={620}
-        />
+        <div style={{ flex: 1, minHeight: 0, display: "flex", alignItems: "center" }}>
+          <DiagramSlotCanvas
+            sceneId={spec.scene_id}
+            slot={spec.diagram_slot}
+            beats={beats}
+            localFrame={localFrame}
+            width={940}
+            height={diagramHeight}
+          />
+        </div>
       </div>
     </div>
   );

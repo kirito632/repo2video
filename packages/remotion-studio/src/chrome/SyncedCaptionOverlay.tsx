@@ -2,6 +2,8 @@ import React from "react";
 import { type BeatTiming, DARK_ENGINEERING_THEME_V1, VIDEO_SPEC } from "@repo2video/schema";
 import { auditProps } from "../audit/auditProps.js";
 
+export const CAPTION_MAX_HEIGHT_PX = 148;
+
 export interface SyncedCaptionOverlayProps {
   readonly sceneId: string;
   readonly beats: readonly BeatTiming[];
@@ -67,6 +69,9 @@ export const SyncedCaptionOverlay: React.FC<SyncedCaptionOverlayProps> = ({
         {...auditProps(`${sceneId}_caption_${activeBeat.beat_id}`, "caption", "strict_no_overlap", sceneId)}
         style={{
           maxWidth: 1480,
+          maxHeight: CAPTION_MAX_HEIGHT_PX,
+          overflow: "hidden",
+          boxSizing: "border-box",
           backgroundColor: "rgba(18, 22, 31, 0.92)",
           border: `1px solid ${colors.borderStrong}`,
           borderRadius: radiiPx.md,
@@ -79,11 +84,21 @@ export const SyncedCaptionOverlay: React.FC<SyncedCaptionOverlayProps> = ({
           boxShadow: DARK_ENGINEERING_THEME_V1.shadows.elevatedCallout,
         }}
       >
-        {highlightEmphasisTokens(
-          activeBeat.display_text,
-          activeBeat.emphasis_tokens ?? [],
-          colors.accentPrimary,
-        )}
+        <div
+          style={{
+            display: "-webkit-box",
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: "vertical",
+            overflow: "hidden",
+            overflowWrap: "anywhere",
+          }}
+        >
+          {highlightEmphasisTokens(
+            activeBeat.display_text,
+            activeBeat.emphasis_tokens ?? [],
+            colors.accentPrimary,
+          )}
+        </div>
       </div>
     </div>
   );

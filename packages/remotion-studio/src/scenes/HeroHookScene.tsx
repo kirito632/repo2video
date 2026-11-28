@@ -27,7 +27,7 @@ export const HeroHookScene: React.FC<HeroHookSceneProps> = ({ spec }) => {
         display: "flex",
         flexDirection: "column",
         justifyContent: "center",
-        gap: spacingPx.lg,
+        gap: spacingPx.md,
         transform: `translateY(${translateY}px)`,
         opacity,
       }}
@@ -59,8 +59,10 @@ export const HeroHookScene: React.FC<HeroHookSceneProps> = ({ spec }) => {
         {...auditProps(`${spec.scene_id}_title`, "content_card", "strict_no_overlap", spec.scene_id)}
         style={{
           margin: 0,
+          paddingBottom: 6,
+          boxSizing: "border-box",
           fontSize: typography.scalePx.heroDisplay,
-          lineHeight: typography.lineHeight.tight,
+          lineHeight: 1.32,
           letterSpacing: typography.letterSpacing.display,
           color: colors.textPrimary,
           fontWeight: 700,

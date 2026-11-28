@@ -236,10 +236,10 @@ export interface ThreeAxisQualitySummary {
   readonly fact_citation_coverage_ratio: number;
   readonly max_audio_sync_error_ms: number;
   readonly gate_a_first_pass_rate: number;
-  readonly mean_visual_quality_score: number;
+  readonly mean_visual_quality_score?: number | null;
   readonly degraded_scene_count: number;
   readonly deterministic_entity_coverage_ratio: number;
-  readonly mean_narrative_alignment_score: number;
+  readonly mean_narrative_alignment_score?: number | null;
 }
 
 export interface TopologyBeatHighlight {

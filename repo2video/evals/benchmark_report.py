@@ -602,8 +602,8 @@ def render_benchmark_markdown(scoreboard: BenchmarkScoreboard) -> str:
         "",
         "## 1. Three-Axis Quality Scoreboard",
         "",
-        "| Run ID | Repo | Lang | Status | Video (s) | Verified / Claimed | Citation Cov | Entity Cov | Sync Err (ms) | Gate A 1st Pass | Gate A/B Runs | Degraded |",
-        "|---|---|---|---|---:|---|---:|---:|---:|---:|---|---:|",
+        "| Run ID | Repo | Lang | Status | Video (s) | Verified / Claimed | Citation Cov | Entity Cov | Sync Err (ms) | Gate A 1st Pass | Visual (VLM) | Align (VLM) | Gate A/B Runs | Degraded |",
+        "|---|---|---|---|---:|---|---:|---:|---:|---:|---:|---:|---|---:|",
     ]
 
     for r in scoreboard.runs:
@@ -613,11 +613,21 @@ def render_benchmark_markdown(scoreboard: BenchmarkScoreboard) -> str:
         ent = f"{q.deterministic_entity_coverage_ratio:.2%}" if q else "n/a"
         sync = f"{q.max_audio_sync_error_ms:.3f}" if q else "n/a"
         g1 = f"{q.gate_a_first_pass_rate:.1%}" if q else "n/a"
+        vis = (
+            f"{q.mean_visual_quality_score:.2f}"
+            if (q and q.mean_visual_quality_score is not None)
+            else ("skipped" if q else "n/a")
+        )
+        aln = (
+            f"{q.mean_narrative_alignment_score:.2f}"
+            if (q and q.mean_narrative_alignment_score is not None)
+            else ("skipped" if q else "n/a")
+        )
         deg = str(q.degraded_scene_count) if q else str(len(r.degraded_scene_ids))
         lines.append(
             f"| `{r.run_id}` | {r.repo_name} | {r.primary_language} | `{r.status}` | "
             f"{_fmt_opt(r.video_duration_seconds)} | {ver_claimed} | {cit} | {ent} | "
-            f"{sync} | {g1} | {r.total_gate_a_runs}/{r.total_gate_b_runs} | {deg} |"
+            f"{sync} | {g1} | {vis} | {aln} | {r.total_gate_a_runs}/{r.total_gate_b_runs} | {deg} |"
         )
 
     lines.extend(

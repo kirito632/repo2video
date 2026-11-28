@@ -142,12 +142,12 @@ class ThreeAxisQualitySummary(BaseModel):
 
     # 维度 2：Visual Quality（Gate A DOM + Gate B Visual）
     gate_a_first_pass_rate: float = Field(ge=0.0, le=1.0)
-    mean_visual_quality_score: float = Field(ge=0.0, le=10.0)
+    mean_visual_quality_score: float | None = Field(default=None, ge=0.0, le=10.0)
     degraded_scene_count: int = Field(ge=0)
 
     # 维度 3：Narrative Alignment（DSL 前置实体核验 + Gate B Semantic）
     deterministic_entity_coverage_ratio: float = Field(ge=0.0, le=1.0)
-    mean_narrative_alignment_score: float = Field(ge=0.0, le=10.0)
+    mean_narrative_alignment_score: float | None = Field(default=None, ge=0.0, le=10.0)
 
 
 class GateVerificationLedger(BaseModel):

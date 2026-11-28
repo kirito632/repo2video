@@ -1,8 +1,16 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { bundle as bundleProject } from "@remotion/bundler";
 import { openBrowser, renderStill, selectComposition } from "@remotion/renderer";
 import type { GateACheckOutput, GateDiagnostic, RenderBundle } from "@repo2video/schema";
+import {
+  buildContactSheetHtml,
+  type ContactSheetTile,
+  computeContactSheetGrid,
+  selectRepresentativeContactFrames,
+} from "../src/audit/contactSheet.js";
 import { type AuditElementSnapshot, evaluateFrameGeometry } from "../src/audit/domGeometryAudit.js";
 import { computeGateASamplePlan } from "../src/index.js";
 
@@ -109,63 +117,121 @@ async function main(): Promise<void> {
       const firstSteadyLocal = plan.steadyStateFrames[0] ?? 0;
       const sheetRel = `media/contact_sheets/${sceneId}_attempt_${attemptIndex}.png`;
       const sheetAbs = path.join(sheetsDir, `${sceneId}_attempt_${attemptIndex}.png`);
+      const selectedTargets = selectRepresentativeContactFrames(
+        sceneTiming,
+        plan.steadyStateFrames,
+        6,
+      );
+      const selectedLocalSet = new Set(selectedTargets.map((t) => t.localFrame));
 
       const inspectFrames: Array<{
         localFrame: number;
         mode: "steady_state" | "motion_sweep";
-        saveSheet: boolean;
+        captureTile: boolean;
       }> = [
-          ...plan.steadyStateFrames.map((f, idx) => ({
+          ...plan.steadyStateFrames.map((f) => ({
             localFrame: f,
             mode: "steady_state" as const,
-            saveSheet: idx === 0,
+            captureTile: selectedLocalSet.has(f),
           })),
           ...plan.motionSweepFrames.map((f) => ({
             localFrame: f,
             mode: "motion_sweep" as const,
-            saveSheet: false,
+            captureTile: false,
           })),
         ];
 
       if (inspectFrames.length === 0) {
-        inspectFrames.push({ localFrame: firstSteadyLocal, mode: "steady_state", saveSheet: true });
+        inspectFrames.push({
+          localFrame: firstSteadyLocal,
+          mode: "steady_state",
+          captureTile: true,
+        });
       }
 
-      for (const item of inspectFrames) {
-        const globalFrame = sceneTiming.global_start_frame + item.localFrame;
-        const beat =
-          sceneTiming.beats.find(
-            (b) => item.localFrame >= b.local_start_frame && item.localFrame < b.local_end_frame,
-          ) ?? sceneTiming.beats[0]!;
+      const tilesByLocalFrame = new Map<number, ContactSheetTile>();
+      const tmpTileDir = fs.mkdtempSync(path.join(os.tmpdir(), "r2v-sheet-"));
 
-        let snapshots: AuditElementSnapshot[] = [];
-        await renderStill({
-          composition,
-          serveUrl,
-          output: item.saveSheet ? sheetAbs : null,
-          frame: globalFrame,
-          inputProps,
-          puppeteerInstance: browser,
-          onBrowserLog: (log) => {
-            const prefix = "__REPO2VIDEO_AUDIT__";
-            if (log.text.startsWith(prefix)) {
-              try {
-                snapshots = JSON.parse(log.text.slice(prefix.length)) as AuditElementSnapshot[];
-              } catch {
-                // Ignore malformed non-audit log lines
+      try {
+        for (const item of inspectFrames) {
+          const globalFrame = sceneTiming.global_start_frame + item.localFrame;
+          const beat =
+            sceneTiming.beats.find(
+              (b) => item.localFrame >= b.local_start_frame && item.localFrame < b.local_end_frame,
+            ) ?? sceneTiming.beats[0]!;
+          const tilePath = item.captureTile
+            ? path.join(tmpTileDir, `${sceneId}_${item.localFrame}.png`)
+            : null;
+
+          let snapshots: AuditElementSnapshot[] = [];
+          await renderStill({
+            composition,
+            serveUrl,
+            output: tilePath,
+            frame: globalFrame,
+            inputProps,
+            puppeteerInstance: browser,
+            onBrowserLog: (log) => {
+              const prefix = "__REPO2VIDEO_AUDIT__";
+              if (log.text.startsWith(prefix)) {
+                try {
+                  snapshots = JSON.parse(log.text.slice(prefix.length)) as AuditElementSnapshot[];
+                } catch {
+                  // Ignore malformed non-audit log lines
+                }
               }
-            }
-          },
-        });
+            },
+          });
 
-        diagnostics.push(
-          ...evaluateFrameGeometry(
-            snapshots,
-            item.localFrame,
-            beat.beat_id,
-            item.mode,
-          ),
-        );
+          if (tilePath && fs.existsSync(tilePath)) {
+            tilesByLocalFrame.set(item.localFrame, {
+              sceneId,
+              beatId: beat.beat_id,
+              localFrame: item.localFrame,
+              globalFrame,
+              imageBase64: fs.readFileSync(tilePath).toString("base64"),
+            });
+          }
+
+          diagnostics.push(
+            ...evaluateFrameGeometry(
+              snapshots,
+              item.localFrame,
+              beat.beat_id,
+              item.mode,
+            ),
+          );
+        }
+
+        const orderedTiles = selectedTargets
+          .map((t) => tilesByLocalFrame.get(t.localFrame))
+          .filter((t): t is ContactSheetTile => t !== undefined);
+        const grid = computeContactSheetGrid(orderedTiles.length);
+        const sheetHtml = buildContactSheetHtml(sceneId, attemptIndex, orderedTiles);
+        const sheetHtmlPath = path.join(tmpTileDir, `${sceneId}_sheet.html`);
+        fs.writeFileSync(sheetHtmlPath, sheetHtml, "utf-8");
+        const page = await browser.newPage({
+          context: () => null,
+          logLevel: "error",
+          indent: false,
+          pageIndex: 0,
+          onBrowserLog: null,
+          onLog: () => { },
+        });
+        try {
+          await page.setViewport({
+            width: grid.sheetWidth,
+            height: grid.sheetHeight,
+            deviceScaleFactor: 1,
+          });
+          await page.goto({ url: pathToFileURL(sheetHtmlPath).href, timeout: 15000 });
+          const shot = await page._client().send("Page.captureScreenshot", { format: "png" });
+          fs.writeFileSync(sheetAbs, Buffer.from(shot.value.data, "base64"));
+        } finally {
+          await page.close();
+        }
+      } finally {
+        fs.rmSync(tmpTileDir, { recursive: true, force: true });
       }
 
       results.push({

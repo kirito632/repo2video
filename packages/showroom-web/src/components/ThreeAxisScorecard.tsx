@@ -10,6 +10,13 @@ function formatPct(ratio: number): string {
   return `${(ratio * 100).toFixed(1)}%`;
 }
 
+function formatVlmScore(score: number | null | undefined): string {
+  if (score === null || score === undefined) {
+    return "Skipped";
+  }
+  return `${score.toFixed(1)} / 10`;
+}
+
 export function ThreeAxisScorecard({
   summary,
   totalGateARuns,
@@ -56,7 +63,7 @@ export function ThreeAxisScorecard({
             </div>
             <div className="metric-row">
               <span>Mean Visual Score (VLM)</span>
-              <span className="metric-value">{summary.mean_visual_quality_score.toFixed(1)} / 10</span>
+              <span className="metric-value">{formatVlmScore(summary.mean_visual_quality_score)}</span>
             </div>
             <div className="metric-row">
               <span>Degraded Scenes</span>
@@ -75,7 +82,7 @@ export function ThreeAxisScorecard({
             <div className="metric-row">
               <span>Mean Alignment Score (VLM)</span>
               <span className="metric-value">
-                {summary.mean_narrative_alignment_score.toFixed(1)} / 10
+                {formatVlmScore(summary.mean_narrative_alignment_score)}
               </span>
             </div>
           </div>

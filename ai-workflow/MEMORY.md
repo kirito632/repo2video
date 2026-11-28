@@ -24,6 +24,8 @@ last_updated: 2026-11-27
   - `node_modules\.bin\tsc.cmd -p packages/schema/tsconfig.json`
   - `node_modules\.bin\tsc.cmd -p packages/remotion-studio/tsconfig.json`
   - `node_modules\.bin\tsc.cmd -p packages/showroom-web/tsconfig.json`
+  - `packages\remotion-studio\node_modules\.bin\tsx.cmd --test packages/remotion-studio/tests/layout.test.ts packages/remotion-studio/tests/domAudit.test.ts`
+  - `packages\showroom-web\node_modules\.bin\tsx.cmd --test packages/showroom-web/tests/auditContext.test.ts`
 - smoke 子集规则：只改 Python 且未动 `repo2video/contracts/**`、`scripts/export_schemas.py` 时可跳过 `tsc`；触及 `contracts/**`、`packages/**` 必须加 `--contracts`（`export_schemas.py --check` + 全部 `tsc`），且交付范围升为 full（CORE Step 2.5）。
 - 模块布局与单向分层（Ruff `TID251` + `tests/test_layering.py` 强约束）：
   - `infra → contracts → tts → stages → orchestrator → evals → cli`

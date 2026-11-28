@@ -29,9 +29,9 @@ export const TopologyFlowScene: React.FC<TopologyFlowSceneProps> = ({ spec, beat
   const activeNodeSet = new Set(activeHighlight?.active_node_ids ?? []);
   const pulseEdgeSet = new Set(activeHighlight?.pulse_edge_ids ?? []);
 
-  // Deterministic layered column layout inside 1776 x 660 stage
+  // Deterministic layered column layout inside 1776px stage (~655px remaining height budget)
   const canvasW = 1776;
-  const canvasH = 620;
+  const canvasH = spec.heading.length > 36 ? 560 : 610;
   const nodesByLayer = new Map<number, typeof spec.nodes[number][]>();
   for (const node of spec.nodes) {
     const arr = nodesByLayer.get(node.layer) ?? [];
@@ -99,7 +99,8 @@ export const TopologyFlowScene: React.FC<TopologyFlowSceneProps> = ({ spec, beat
         ) : null}
       </div>
 
-      <div style={{ position: "relative", width: canvasW, height: canvasH }}>
+      <div style={{ flex: 1, minHeight: 0, display: "flex", alignItems: "center" }}>
+        <div style={{ position: "relative", width: canvasW, height: canvasH }}>
         <ConnectorLayer
           sceneId={spec.scene_id}
           width={canvasW}
@@ -135,6 +136,7 @@ export const TopologyFlowScene: React.FC<TopologyFlowSceneProps> = ({ spec, beat
                 flexDirection: "column",
                 justifyContent: "center",
                 gap: 6,
+                overflow: "hidden",
                 boxShadow: isActive ? shadows.elevatedCallout : shadows.cardSubtle,
               }}
             >
@@ -144,6 +146,7 @@ export const TopologyFlowScene: React.FC<TopologyFlowSceneProps> = ({ spec, beat
                   fontWeight: 600,
                   color: colors.textPrimary,
                   lineHeight: typography.lineHeight.tight,
+                  overflowWrap: "anywhere",
                 }}
               >
                 {node.label}
@@ -162,6 +165,7 @@ export const TopologyFlowScene: React.FC<TopologyFlowSceneProps> = ({ spec, beat
             </div>
           );
         })}
+        </div>
       </div>
     </div>
   );

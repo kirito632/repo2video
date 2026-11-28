@@ -181,6 +181,8 @@ def test_build_command_specs_full_and_smoke() -> None:
     assert "ruff" in full_keys
     assert "mypy" in full_keys
     assert any(k.startswith("tsc:") for k in full_keys)
+    assert "tsx:packages/remotion-studio" in full_keys
+    assert "tsx:packages/showroom-web" in full_keys
 
     smoke_specs = build_command_specs(
         scope="smoke",
@@ -189,3 +191,13 @@ def test_build_command_specs_full_and_smoke() -> None:
         include_contracts=False,
     )
     assert [s.key for s in smoke_specs] == ["pytest", "ruff", "mypy"]
+
+    contracts_smoke_specs = build_command_specs(
+        scope="smoke",
+        pytest_targets=["tests/test_ai_verify.py"],
+        paths=["scripts/ai_verify.py"],
+        include_contracts=True,
+    )
+    contracts_keys = [s.key for s in contracts_smoke_specs]
+    assert "tsx:packages/remotion-studio" in contracts_keys
+    assert "tsx:packages/showroom-web" in contracts_keys

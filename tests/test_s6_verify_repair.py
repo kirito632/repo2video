@@ -167,3 +167,73 @@ def test_s6_exhausted_retries_triggers_deterministic_safe_fallback(tmp_path: Pat
     assert ledger.degraded_scene_ids == ["s04"]
     assert verified_dsl.scenes[3].archetype == "code_spotlight"
     assert ledger.quality_summary.degraded_scene_count == 1
+    assert ledger.all_passed_or_degraded is True
+
+
+def test_s6_degraded_fallback_failure_marks_ledger_not_passed(tmp_path: Path) -> None:
+    manifest, fs, script, timeline, dsl = _build_stage_inputs(tmp_path)
+    ws = RunWorkspace(tmp_path / "runs" / "s6_deg_fail", run_id="s6_deg_fail", target_input="local")
+
+    collision = [
+        GateDiagnostic(
+            kind="sibling_overlap",
+            frame=15,
+            beat_id="s04_b01",
+            selector_or_id="worker_box<->sink_box",
+            message="Overlap",
+        )
+    ]
+    runner = _FakeGateARunner(
+        {
+            ("s04", 0): collision,
+            ("s04", 1): collision,
+            ("s04", 2): collision,
+            ("s04", 999): collision,
+        }
+    )
+    s04_orig = dsl.scenes[3]
+    assert isinstance(s04_orig, SplitMechanismSceneSpec)
+
+    llm = ScriptedLLMClient(
+        structured_turns=[
+            SingleScenePatch(patch_summary="Retry 1", scene=s04_orig),
+            SingleScenePatch(patch_summary="Retry 2", scene=s04_orig),
+        ],
+        vision_turns=[
+            VLMReviewVerdict(passed=True, visual_quality_score=8, narrative_alignment_score=9)
+            for _ in range(4)
+        ],
+    )
+
+    _, ledger, _ = run_s6_verify_repair(
+        manifest, fs, script, timeline, dsl, "d" * 64, ws, llm, runner
+    )
+    assert ledger.degraded_scene_ids == ["s04"]
+    assert ledger.all_passed_or_degraded is False
+    s04_rec = next(r for r in ledger.scenes if r.scene_id == "s04")
+    assert s04_rec.attempts[-1].attempt_index == 999
+    assert s04_rec.attempts[-1].passed is False
+
+
+def test_s6_skip_gate_b_records_none_vlm_scores(tmp_path: Path) -> None:
+    manifest, fs, script, timeline, dsl = _build_stage_inputs(tmp_path)
+    ws = RunWorkspace(tmp_path / "runs" / "s6_skip_b", run_id="s6_skip_b", target_input="local")
+    runner = _FakeGateARunner({})
+    llm = ScriptedLLMClient()
+
+    _, ledger, _ = run_s6_verify_repair(
+        manifest,
+        fs,
+        script,
+        timeline,
+        dsl,
+        "d" * 64,
+        ws,
+        llm,
+        runner,
+        skip_gate_b=True,
+    )
+    assert ledger.all_passed_or_degraded is True
+    assert ledger.total_gate_b_runs == 0
+    assert ledger.quality_summary.mean_visual_quality_score is None
+    assert ledger.quality_summary.mean_narrative_alignment_score is None

@@ -113,6 +113,10 @@ def command_key(command: str) -> str:
     tsc_match = re.search(r"-p\s+(\S+)", normalized)
     if "tsc" in normalized and tsc_match is not None:
         return f"tsc:{tsc_match.group(1)}"
+    if "tsx" in normalized and "--test" in normalized:
+        pkg_match = re.search(r"(packages/[^/\s]+)", normalized)
+        if pkg_match is not None:
+            return f"tsx:{pkg_match.group(1)}"
     return normalized
 
 
@@ -153,8 +157,9 @@ def build_command_specs(
 
     if include_contracts:
         for cmd in all_cmds:
-            if command_key(cmd).startswith("tsc:"):
-                specs.append(CommandSpec(key=command_key(cmd), command=cmd))
+            key = command_key(cmd)
+            if key.startswith(("tsc:", "tsx:")):
+                specs.append(CommandSpec(key=key, command=cmd))
 
     return specs
 

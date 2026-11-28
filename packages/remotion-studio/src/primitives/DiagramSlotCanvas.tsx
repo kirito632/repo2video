@@ -18,6 +18,8 @@ export interface DiagramSlotCanvasProps {
   readonly height: number;
 }
 
+const SLOT_PADDING_PX = 20;
+
 export const DiagramSlotCanvas: React.FC<DiagramSlotCanvasProps> = ({
   sceneId,
   slot,
@@ -27,7 +29,9 @@ export const DiagramSlotCanvas: React.FC<DiagramSlotCanvasProps> = ({
   height,
 }) => {
   const { colors, typography, radiiPx, shadows } = DARK_ENGINEERING_THEME_V1;
-  const rects = computeDiagramPrimitiveRects(slot, width, height);
+  const innerWidth = Math.max(0, width - SLOT_PADDING_PX * 2);
+  const innerHeight = Math.max(0, height - SLOT_PADDING_PX * 2);
+  const rects = computeDiagramPrimitiveRects(slot, innerWidth, innerHeight);
 
   const activeBeat =
     beats.find((b) => localFrame >= b.local_start_frame && localFrame < b.local_end_frame) ??
@@ -68,15 +72,15 @@ export const DiagramSlotCanvas: React.FC<DiagramSlotCanvasProps> = ({
         backgroundColor: colors.bgSurface,
         border: `1px solid ${colors.borderHairline}`,
         borderRadius: radiiPx.lg,
-        padding: 20,
+        padding: SLOT_PADDING_PX,
         boxSizing: "border-box",
       }}
     >
-      <div style={{ position: "relative", width: width - 40, height: height - 40 }}>
+      <div style={{ position: "relative", width: innerWidth, height: innerHeight }}>
         <ConnectorLayer
           sceneId={sceneId}
-          width={width - 40}
-          height={height - 40}
+          width={innerWidth}
+          height={innerHeight}
           rects={rects}
           edges={slot.edges ?? []}
           activeIds={activeTargets}
@@ -129,13 +133,15 @@ export const DiagramSlotCanvas: React.FC<DiagramSlotCanvasProps> = ({
               <div
                 style={{
                   fontFamily: typography.fontSans,
-                  fontSize: 20,
+                  fontSize: 17,
                   fontWeight: 600,
                   color: colors.textPrimary,
-                  lineHeight: typography.lineHeight.tight,
-                  whiteSpace: "nowrap",
+                  lineHeight: 1.25,
+                  display: "-webkit-box",
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: "vertical",
                   overflow: "hidden",
-                  textOverflow: "ellipsis",
+                  overflowWrap: "anywhere",
                 }}
               >
                 {prim.label}
@@ -144,9 +150,10 @@ export const DiagramSlotCanvas: React.FC<DiagramSlotCanvasProps> = ({
                 <div
                   style={{
                     fontFamily: typography.fontSans,
-                    fontSize: 15,
+                    fontSize: 14,
                     color: colors.textSecondary,
-                    lineHeight: typography.lineHeight.body,
+                    lineHeight: 1.35,
+                    overflowWrap: "anywhere",
                   }}
                 >
                   {prim.sublabel}

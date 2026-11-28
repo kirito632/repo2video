@@ -15,6 +15,51 @@ export interface PixelRect {
   readonly height: number;
 }
 
+export interface CodeWindowRange {
+  readonly startIdx: number;
+  readonly endIdx: number;
+}
+
+/**
+ * Computes a centered `[startIdx, endIdx)` slice of at most `maxVisibleLines` lines
+ * around `[focusStartLine, focusEndLine]`, clamped to `[0, totalLines]`.
+ */
+export function computeCodeWindowRange(
+  totalLines: number,
+  baseLineNo: number,
+  maxVisibleLines: number,
+  focusStartLine?: number,
+  focusEndLine?: number,
+): CodeWindowRange {
+  if (totalLines <= 0 || maxVisibleLines <= 0) {
+    return { startIdx: 0, endIdx: 0 };
+  }
+  if (totalLines <= maxVisibleLines || focusStartLine === undefined || focusEndLine === undefined) {
+    return { startIdx: 0, endIdx: Math.min(totalLines, maxVisibleLines) };
+  }
+
+  const focusStartIdx = Math.max(0, Math.min(totalLines - 1, focusStartLine - baseLineNo));
+  const focusEndIdx = Math.max(focusStartIdx, Math.min(totalLines - 1, focusEndLine - baseLineNo));
+  const focusCenter = Math.floor((focusStartIdx + focusEndIdx) / 2);
+
+  let startIdx = focusCenter - Math.floor(maxVisibleLines / 2);
+  startIdx = Math.max(0, Math.min(startIdx, totalLines - maxVisibleLines));
+
+  if (focusStartIdx < startIdx) {
+    startIdx = focusStartIdx;
+  } else if (
+    focusEndIdx >= startIdx + maxVisibleLines &&
+    focusEndIdx - focusStartIdx + 1 <= maxVisibleLines
+  ) {
+    startIdx = Math.max(0, focusEndIdx - maxVisibleLines + 1);
+  }
+
+  return {
+    startIdx,
+    endIdx: Math.min(totalLines, startIdx + maxVisibleLines),
+  };
+}
+
 export interface GateASamplePlan {
   /** Frames inspected with strict Safe-Zone + Text Overflow + AuditGroup Sibling Collision rules */
   readonly steadyStateFrames: readonly number[];

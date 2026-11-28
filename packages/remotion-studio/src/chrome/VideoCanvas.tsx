@@ -2,6 +2,8 @@ import React from "react";
 import { DARK_ENGINEERING_THEME_V1, VIDEO_SPEC } from "@repo2video/schema";
 import { auditProps } from "../audit/auditProps.js";
 
+export const CAPTION_RESERVED_HEIGHT_PX = 176;
+
 export interface VideoCanvasProps {
   readonly sceneId: string;
   readonly repoName: string;
@@ -43,14 +45,14 @@ export const VideoCanvas: React.FC<VideoCanvasProps> = ({
         }}
       />
 
-      {/* Safe-Zone Inner Content Stage (reserved bottom 110px for synced captions) */}
+      {/* Safe-Zone Inner Content Stage (reserved bottom 176px for synced captions, max y <= 848px) */}
       <div
         style={{
           position: "absolute",
           left: safeZone.minX,
           top: safeZone.minY,
           width: safeZone.maxX - safeZone.minX,
-          height: safeZone.maxY - safeZone.minY - 112,
+          height: safeZone.maxY - safeZone.minY - CAPTION_RESERVED_HEIGHT_PX,
           display: "flex",
           flexDirection: "column",
         }}

@@ -34,7 +34,7 @@ from repo2video.infra.llm import LLMClientProtocol
 from repo2video.infra.process_control import run_managed_command
 from repo2video.infra.tracing import TraceWriter
 
-S6_STAGE_VERSION = "1.0"
+S6_STAGE_VERSION = "1.1"
 
 
 class SingleScenePatch(BaseModel):
@@ -292,10 +292,10 @@ def run_s6_verify_repair(
             fact_citation_coverage_ratio=1.0,
             max_audio_sync_error_ms=timeline.max_abs_sync_error_ms,
             gate_a_first_pass_rate=1.0,
-            mean_visual_quality_score=10.0,
+            mean_visual_quality_score=None,
             degraded_scene_count=0,
             deterministic_entity_coverage_ratio=1.0,
-            mean_narrative_alignment_score=10.0,
+            mean_narrative_alignment_score=None,
         )
         return RenderBundle(
             run_id=workspace.root.name,
@@ -548,16 +548,21 @@ def run_s6_verify_repair(
         gate_a_first_pass_rate=round(first_pass_a_count / scene_count, 3),
         mean_visual_quality_score=round(sum(visual_scores) / len(visual_scores), 2)
         if visual_scores
-        else 9.0,
+        else None,
         degraded_scene_count=len(degraded_ids),
         deterministic_entity_coverage_ratio=1.0,
         mean_narrative_alignment_score=round(sum(alignment_scores) / len(alignment_scores), 2)
         if alignment_scores
-        else 9.0,
+        else None,
+    )
+
+    all_passed_or_degraded = bool(scene_records) and all(
+        (r.attempts[-1].passed if (r.degraded and r.attempts) else not r.degraded)
+        for r in scene_records
     )
 
     ledger = GateVerificationLedger(
-        all_passed_or_degraded=True,
+        all_passed_or_degraded=all_passed_or_degraded,
         total_gate_a_runs=total_gate_a_runs,
         total_gate_b_runs=total_gate_b_runs,
         degraded_scene_ids=degraded_ids,
