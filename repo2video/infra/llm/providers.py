@@ -311,6 +311,7 @@ class OpenAIProvider(BaseSDKClient):
             msg = str(exc)
             if (
                 "Invalid schema for response_format" in msg
+                or "response_format" in msg
                 or "oneOf" in msg
                 or "json_invalid" in msg
                 or "Invalid JSON" in msg
@@ -341,8 +342,8 @@ class OpenAIProvider(BaseSDKClient):
             {
                 "role": "user",
                 "content": (
-                    "Return ONLY a single valid JSON object strictly conforming to this JSON Schema "
-                    "(no markdown fences, no extra keys):\n"
+                    "Return ONLY a single valid JSON object instance strictly conforming to this JSON Schema "
+                    "(no markdown fences, no extra keys, and do NOT wrap in {\"type\": \"json_object\"} or schema metadata):\n"
                     f"{schema_json}"
                 ),
             },

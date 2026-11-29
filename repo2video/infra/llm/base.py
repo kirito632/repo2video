@@ -248,7 +248,7 @@ def parse_structured_json(raw_text: str, schema: type[TModel]) -> TModel:
     except ValidationError as exc:
         raise LLMError(
             f"Structured output validation failed for {schema.__name__}: {exc}",
-            retryable=False,
+            retryable=True,
         ) from exc
 
 

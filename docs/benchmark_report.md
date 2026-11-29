@@ -1,40 +1,28 @@
 # repo2video Track 2 Real-Repository Benchmark Report
 
-- Generated at: `2026-11-27T04:24:22.449451+00:00`
-- Runs evaluated: `2` (C, Python)
+- Generated at: `2026-11-29T05:50:36.655833+00:00`
+- Runs evaluated: `3` (C, Python, TypeScript)
 
 ## 1. Three-Axis Quality Scoreboard
 
-| Run ID | Repo | Lang | Status | Video (s) | Verified / Claimed | Citation Cov | Entity Cov | Sync Err (ms) | Gate A 1st Pass | Gate A/B Runs | Degraded |
-|---|---|---|---|---:|---|---:|---:|---:|---:|---|---:|
-| `dm_code_agent_m4_e2e` | DM-Code-Agent | Python | `completed` | 78.1 | 8/1 | 100.00% | 100.00% | 13.333 | 42.9% | 19/0 | 4 |
-| `esp32_s3_edge_gateway_e2e` | esp32-s3-edge-gateway | C | `completed` | 52.33 | 8/1 | 100.00% | 100.00% | 13.333 | 50.0% | 15/0 | 3 |
+| Run ID | Repo | Lang | Status | Video (s) | Verified / Claimed | Citation Cov | Entity Cov | Sync Err (ms) | Gate A 1st Pass | Visual (VLM) | Align (VLM) | Gate A/B Runs | Degraded |
+|---|---|---|---|---:|---|---:|---:|---:|---:|---:|---:|---|---:|
+| `dm_code_agent_v12_m7_live` | DM-Code-Agent | Python | `completed` | 92.5 | 12/10 | 100.00% | 100.00% | 13.333 | 100.0% | 5.83 | 4.33 | 4/12 | 4 |
+| `esp32_v12_bench` | esp32-s3-edge-gateway | C | `completed` | 174.37 | 22/3 | 100.00% | 100.00% | 16.000 | 100.0% | 5.88 | 4.12 | 4/8 | 6 |
+| `lujie_careerkit_v12_bench` | Lujie-Careerkit | TypeScript | `completed` | 147.7 | 23/2 | 100.00% | 100.00% | 14.667 | 100.0% | 6.40 | 5.20 | 4/10 | 3 |
 
 ## 2. Stage Wall-Clock Latency, Cache Savings & Cost
 
-| Run ID | LLM Model | TTS | S1 (s) | S2 (s) | S3 (s) | S4 (s) | S5 (s) | S6 (s) | S7 (s) | Total (s) | Cache Hits | Est. Saved (s) | Tool Calls | Tokens | Est. TTS ($) |
-|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `dm_code_agent_m4_e2e` | `gpt-5.5` | `edge` | 0.796 | 129.863 | 36.345 | 69.647 | 81.419 | 250.011 | 233.745 | 801.83 | 36 | 1997.19 | 13 | n/a | $0.0000 |
-| `esp32_s3_edge_gateway_e2e` | `gpt-5.5` | `edge` | 1.987 | 30.566 | 32.35 | 41.866 | 183.912 | 301.743 | 165.374 | 757.80 | 11 | 248.08 | 14 | n/a | $0.0000 |
+| Run ID | LLM Model | TTS | S1 (s) | S2 (s) | S3 (s) | S4 (s) | S5 (s) | S6 (s) | S7 (s) | Total (s) | Cache Hits | Est. Saved (s) | Tool Calls | Prompt / Completion / Cached Tokens | Est. LLM ($) | Est. TTS ($) | Total Cost ($) |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|
+| `dm_code_agent_v12_m7_live` | `deepseek-flash` | `edge` | 0.43 | 26.406 | 17.168 | 32.534 | 21.481 | 241.561 | 283.376 | 622.96 | 48 | 818.49 | 78 | 561436/75083/414720 (636519) | $0.1512 | $0.0000 | $0.1512 |
+| `esp32_v12_bench` | `deepseek-flash` | `edge` | 1.069 | 34.507 | 49.6 | 43.877 | 73.197 | 365.737 | 500.755 | 1068.74 | 24 | 865.92 | 98 | 1141274/139582/902907 (1280856) | $0.2811 | $0.0000 | $0.2811 |
+| `lujie_careerkit_v12_bench` | `deepseek-flash` | `edge` | 0.195 | 23.69 | 23.016 | 42.44 | 25.716 | 223.218 | 484.515 | 822.79 | 0 | 0.00 | 106 | 959589/70342/692224 (1029931) | $0.1980 | $0.0000 | $0.1980 |
 
 ## 3. Reproducible Run Manifests
 
 | Run ID | Commit SHA | MP4 | Showroom | S7 Render Bundle SHA-256 |
 |---|---|---|---|---|
-| `dm_code_agent_m4_e2e` | `d337eaa16db8` | yes | yes | `e36b6d0b26108e43` |
-| `esp32_s3_edge_gateway_e2e` | `4e9fa00d1e18` | yes | yes | `5c959ad64aec4f52` |
-
-## 4. S2 Context Compaction Ablation (v1.2)
-
-Isolated `S1 -> S2` runs on `repo2video` (`HEAD=6c77d17`, `gpt-5.5`, `--tts mock`):
-
-| Run ID | Compaction Strategy | S2 Latency (s) | LLM Turns | Tool Calls | Prompt Tokens | Uncached Prompt | Cached Tokens (Hit %) | Avg Prompt / Turn | Est. LLM ($) | Cost / Verified Fact | Verified Facts |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `ablation_repo2video_s2_off` | OFF (`--no-s2-compaction`) | 35.30 | 4 | 16 | 72,879 | 34,607 | 38,272 (52.5%) | 18,220 | $0.0638 | $0.00638 | 10/10 |
-| `ablation_repo2video_s2_on_v3` | ON (Naive eager in-place masking, 24k–48k) | 157.40 | 8 | 33 | 139,202 | 110,402 | 28,800 (20.7%) | 17,400 | $0.1816 | $0.01397 | 13/13 |
-| `ablation_repo2video_s2_on_v4` | ON (Source discovery budgets + 80k high-watermark batch + cooldown) | 59.93 | 6 | 17 | 98,174 | **30,018** (-13.3%) | **68,156 (69.4%)** | **16,362** (-10.2%) | **$0.0720** (-60.4% vs v3) | **$0.00600** (-6.0%) | **12/12** (+20%) |
-
-**Key Engineering Findings**:
-1. **Why naive eager masking (`v3`) regressed cost**: Mutating earlier tool messages on Step 2/4/5/6 invalidated OpenAI's automatic prompt prefix KV cache (`52.5% -> 20.7%` hit rate) and folded `list_repo_files`, inducing extra exploration turns (`4 -> 8`) and raising cost to `$0.1816`.
-2. **Cache-friendly redesign (`v4`)**: Moving compaction to **source-side discovery budgets** (`list_repo_files <= 120`, `search_repo_files <= 35 / 6k chars`, `outline_repo_symbols <= 30 / 6k chars`) + **high-watermark batch masking (`80k` chars + 2-step cooldown)** lifted KV prefix cache hit rate to **69.4%**, cut **uncached input tokens by 13.3%** (`34,607 -> 30,018`) and **avg prompt/turn by 10.2%** (`18,220 -> 16,362`), slashed cost **60.4%** vs `v3` (`$0.1816 -> $0.0720`), and lowered **cost per verified fact by 6.0%** (`$0.00638 -> $0.00600`) while lifting verified recall from `10` to `12` (`100%` host SHA-256 pass).
-
+| `dm_code_agent_v12_m7_live` | `d337eaa16db8` | yes | yes | `e8cfd3746f3d2484` |
+| `esp32_v12_bench` | `609d17956631` | yes | yes | `abf414a696ccadc1` |
+| `lujie_careerkit_v12_bench` | `c441cd5e539a` | yes | yes | `bc7173c452cdd0e9` |

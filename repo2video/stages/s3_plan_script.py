@@ -13,7 +13,7 @@ from repo2video.contracts import (
     StageWorkspaceProtocol,
 )
 from repo2video.infra.atomic_io import canonical_json_sha256
-from repo2video.infra.llm import LLMClientProtocol
+from repo2video.infra.llm import LLMClientProtocol, LLMError
 from repo2video.infra.tracing import TraceWriter
 from repo2video.tts.normalizer import NORMALIZER_VERSION, normalize_spoken_text
 
@@ -151,13 +151,16 @@ def run_s3_plan_script(
 
     last_error: Exception | None = None
     for attempt in range(max_correction_turns + 1):
-        with trace.llm_stage_scope("s3_plan_script") if trace is not None else nullcontext():
-            script = llm.respond_structured(messages, NarrativeBeatScript, temperature=0.3)
-        script = _normalize_script_beats(script)
+        candidate_script: NarrativeBeatScript | None = None
         try:
-            script.validate_against_fact_store(fact_store)
+            with trace.llm_stage_scope("s3_plan_script") if trace is not None else nullcontext():
+                candidate_script = llm.respond_structured(
+                    messages, NarrativeBeatScript, temperature=0.3
+                )
+            candidate_script = _normalize_script_beats(candidate_script)
+            candidate_script.validate_against_fact_store(fact_store)
             entry = workspace.save_stage_artifact(
-                "s3_plan_script", script, fingerprint=fingerprint
+                "s3_plan_script", candidate_script, fingerprint=fingerprint
             )
             if trace is not None:
                 trace.record_stage_transition(
@@ -166,14 +169,30 @@ def run_s3_plan_script(
                     artifact_path=entry.rel_path,
                     artifact_sha256=entry.sha256,
                     reused_cache=False,
-                    detail={"scene_count": len(script.scenes), "attempt": attempt},
+                    detail={"scene_count": len(candidate_script.scenes), "attempt": attempt},
                 )
-            return script, entry.sha256
+            return candidate_script, entry.sha256
+        except LLMError as exc:
+            if "validation failed" not in str(exc).lower():
+                raise
+            last_error = exc
+            if attempt >= max_correction_turns:
+                break
+            messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        f"Schema validation error: {exc}. "
+                        "Return ONLY a valid NarrativeBeatScript JSON object with no extra wrapper fields."
+                    ),
+                }
+            )
         except ValueError as exc:
             last_error = exc
             if attempt >= max_correction_turns:
                 break
-            messages.append({"role": "assistant", "content": script.model_dump_json()})
+            if candidate_script is not None:
+                messages.append({"role": "assistant", "content": candidate_script.model_dump_json()})
             messages.append(
                 {
                     "role": "user",

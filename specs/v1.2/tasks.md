@@ -120,7 +120,7 @@
     - Offline Gate: 预打包命中复用（含音频校验）与缺失自动回退两条路径单测及 `tsc` 全部通过。
     - Live Gate: 实测 S7 阶段降至 `60–90s` 区间，S1→S7 端到端总耗时降至 `< 300s`（5 分钟内）（于 Task `4.4` Checkpoint 验证）。
 
-  - [ ] 4.4 Checkpoint — `M7` 全量离线门禁与端到端性能/Gate B 实测验收
+  - [x] 4.4 Checkpoint — `M7` 全量离线门禁与端到端性能/Gate B 实测验收
     - Offline Gate: `scripts/ai_verify.py --scope full`（含前后端单测、Schema 检查、`ruff`、`mypy`、三套 `tsc`）与 `.venv\Scripts\python.exe -m repo2video eval --offline` 100% 通过。
     - Live Gate: 在 1 个真实标杆仓库跑通完整 `S1 -> S7`（开启 Gate B），确认 Gate A 首过率 `>= 80%`、Gate B 产出真实 VLM 评分、MP4 音画同步正常且总耗时 `< 300s`。
 
@@ -152,8 +152,8 @@
 
 ### P2 — 跨语种 Benchmark 成绩单与多仓库在线 Showroom（`M9`）
 
-- [ ] 7. 补齐 3 语种完整 Benchmark 与多仓库静态 Showroom 发布能力 (`M9`: `O6`)
-  - [ ] 7.1 跑通 3 语种标杆仓库完整 v1.2 Benchmark 成绩单
+- [x] 7. 补齐 3 语种完整 Benchmark 与多仓库静态 Showroom 发布能力 (`M9`: `O6`)
+  - [x] 7.1 跑通 3 语种标杆仓库完整 v1.2 Benchmark 成绩单
     - Meta: `Track: R | Redlines: #4 | Verify: smoke | Depends on: 3.4, 4.3`
     - Files: `docs/benchmark_report.md`, `docs/benchmark_report.json`
     - Spec: 使用优化后的 v1.2 管线（开启 S2 压缩与 Gate B 多模态审查）跑通 Python（`DM-Code-Agent`）、C（`esp32-s3-edge-gateway`）及第 3 个 TypeScript / Go / Rust 开源仓库，通过 `repo2video benchmark` 生成含真实 Token/Cost、Gate A 首过率与 VLM 双维均分的完整报表。

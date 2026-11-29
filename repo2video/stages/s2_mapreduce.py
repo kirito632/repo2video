@@ -273,6 +273,16 @@ def _run_shard_explorer(
     for step in range(1, max_steps + 1):
         if is_cancelled():
             raise OperationCancelledError(f"S2 shard {shard.shard_id} cancelled.")
+        if step == max_steps - 2:
+            messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        "Exploration step budget is nearly exhausted. "
+                        "Call `submit_subagent_facts` now with your verified facts."
+                    ),
+                }
+            )
 
         scope_ctx = (
             trace.llm_stage_scope(
@@ -471,7 +481,7 @@ def run_s2_mapreduce_explore(
     llm: LLMClientProtocol,
     *,
     trace: TraceWriter | None = None,
-    max_steps_per_shard: int = 12,
+    max_steps_per_shard: int = 16,
     max_correction_turns: int = 2,
 ) -> FactStore:
     """并发分治运行 S2 只读探索子 Agent，容忍局部失败并归并生成 FactStore。"""

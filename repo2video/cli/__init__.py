@@ -438,10 +438,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         workspace = RunWorkspace(runs_dir / run_id, run_id=run_id, target_input=target_input)
         llm = _build_llm_from_args(args.llm, args.model)
         tts = _build_tts_from_args(args.tts, args.voice, args.speed, language=args.lang)
-        skip_gate_b = bool(args.skip_gate_b or args.llm.strip().lower() == "deepseek")
-        if args.llm.strip().lower() == "deepseek" and not args.skip_gate_b:
+        resolved_model = (args.model or "").strip().lower()
+        is_text_only_deepseek = args.llm.strip().lower() == "deepseek" and resolved_model in {
+            "",
+            "deepseek-chat",
+            "deepseek-reasoner",
+        }
+        skip_gate_b = bool(args.skip_gate_b or is_text_only_deepseek)
+        if is_text_only_deepseek and not args.skip_gate_b:
             print(
-                "Note: DeepSeek is text-only; auto-enabling --skip-gate-b (Gate A DOM checks remain active).",
+                "Note: DeepSeek text-only model detected; auto-enabling --skip-gate-b "
+                "(Gate A DOM checks remain active).",
                 file=sys.stderr,
             )
         machine = OrchestratorStateMachine(workspace, llm=llm, tts_provider=tts)

@@ -72,7 +72,7 @@
           "items": {
             "type": "string"
           },
-          "maxItems": 10,
+          "maxItems": 20,
           "title": "Represented Entities",
           "type": "array"
         },
@@ -574,7 +574,7 @@
           "items": {
             "type": "string"
           },
-          "maxItems": 10,
+          "maxItems": 20,
           "title": "Represented Entities",
           "type": "array"
         },
@@ -742,7 +742,7 @@
           "items": {
             "type": "string"
           },
-          "maxItems": 10,
+          "maxItems": 20,
           "title": "Represented Entities",
           "type": "array"
         },

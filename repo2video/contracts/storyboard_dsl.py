@@ -274,7 +274,7 @@ class TopologyFlowSceneSpec(BaseModel):
     archetype: Literal["topology_flow"] = "topology_flow"
     heading: str = Field(min_length=2, max_length=48)
     fact_ids: list[str] = Field(min_length=1, max_length=6)
-    represented_entities: list[str] = Field(default_factory=list, max_length=10)
+    represented_entities: list[str] = Field(default_factory=list, max_length=20)
     nodes: list[TopologyNode] = Field(min_length=3, max_length=7)
     edges: list[TopologyEdge] = Field(min_length=2, max_length=10)
     beat_highlights: list[TopologyBeatHighlight] = Field(min_length=1, max_length=6)
@@ -327,7 +327,7 @@ class CodeSpotlightSceneSpec(BaseModel):
     heading: str = Field(min_length=2, max_length=48)
     primary_fact_id: str = Field(pattern=r"^fact_[a-z0-9_]{2,32}$")
     fact_ids: list[str] = Field(min_length=1, max_length=4)
-    represented_entities: list[str] = Field(default_factory=list, max_length=10)
+    represented_entities: list[str] = Field(default_factory=list, max_length=20)
     focus_steps: list[CodeFocusStep] = Field(min_length=1, max_length=5)
 
     @model_validator(mode="after")
@@ -346,7 +346,7 @@ class SplitMechanismSceneSpec(BaseModel):
     heading: str = Field(min_length=2, max_length=48)
     primary_fact_id: str = Field(pattern=r"^fact_[a-z0-9_]{2,32}$")
     fact_ids: list[str] = Field(min_length=1, max_length=6)
-    represented_entities: list[str] = Field(default_factory=list, max_length=10)
+    represented_entities: list[str] = Field(default_factory=list, max_length=20)
     focus_steps: list[CodeFocusStep] = Field(min_length=1, max_length=5)
     diagram_slot: DiagramSlot
 
@@ -506,7 +506,7 @@ def degrade_scene_to_safe_archetype(
             dict.fromkeys(
                 [*scene.represented_entities, *(p.id for p in scene.diagram_slot.primitives)]
             )
-        )[:10]
+        )[:20]
         safe_steps = [
             CodeFocusStep(
                 beat_id=step.beat_id,
@@ -516,6 +516,16 @@ def degrade_scene_to_safe_archetype(
             )
             for step in scene.focus_steps
         ]
+        if len({step.beat_id for step in safe_steps}) < 2 and len(beat_ids) >= 2:
+            safe_steps = [
+                CodeFocusStep(
+                    beat_id=bid,
+                    focus_start_line=safe_steps[min(idx, len(safe_steps) - 1)].focus_start_line,
+                    focus_end_line=safe_steps[min(idx, len(safe_steps) - 1)].focus_end_line,
+                    callout=safe_steps[min(idx, len(safe_steps) - 1)].callout,
+                )
+                for idx, bid in enumerate(beat_ids[:4])
+            ]
         return (
             CodeSpotlightSceneSpec(
                 scene_id=scene.scene_id,
@@ -558,7 +568,7 @@ def degrade_scene_to_safe_archetype(
         ]
         merged_entities = list(
             dict.fromkeys([*scene.represented_entities, *(n.id for n in scene.nodes)])
-        )[:10]
+        )[:20]
         return (
             TopologyFlowSceneSpec(
                 scene_id=scene.scene_id,

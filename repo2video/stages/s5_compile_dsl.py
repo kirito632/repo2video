@@ -44,7 +44,7 @@ def run_s5_compile_dsl(
     llm: LLMClientProtocol,
     *,
     trace: TraceWriter | None = None,
-    max_correction_turns: int = 2,
+    max_correction_turns: int = 4,
     language: Literal["zh", "en"] = "zh",
 ) -> tuple[StoryboardDSL, str]:
     """编译并校验 `05_storyboard_init.json`，前置拦截缺失语义实体、静态 PPT 与文档冒充源码错误。"""
@@ -179,7 +179,8 @@ def run_s5_compile_dsl(
                     "role": "user",
                     "content": (
                         f"DSL contract validation failed: {exc}\n"
-                        "Fix the exact violation and emit a valid StoryboardDSL."
+                        "Fix the exact violation (e.g., copy every missing expected_visual_entities string "
+                        "verbatim into that scene's represented_entities list) and emit a valid StoryboardDSL."
                     ),
                 }
             )
