@@ -169,6 +169,11 @@ def _write_synthetic_run(
             "timestamp": "2026-11-26T12:00:12+00:00",
             "payload": {"stage": "s2_explore_facts", "phase": "completed"},
         },
+        {
+            "event": "run_end",
+            "timestamp": "2026-11-26T12:00:13+00:00",
+            "payload": {"status": "completed", "duration_seconds": 42.0},
+        },
     ]
     (run_dir / "trace.jsonl").write_text(
         "\n".join(json.dumps(e) for e in trace_events) + "\n",
@@ -227,7 +232,60 @@ def test_benchmark_scoreboard_extracts_three_languages_and_cache_savings(tmp_pat
     assert "zod-lite" in md
     assert "fast-cli" in md
     assert "Three-Axis Quality Scoreboard" in md
-    assert "Stage Wall-Clock Latency, Cache Savings & Cost" in md
+    assert "Stage Timing, End-to-End Wall Time, Cache Savings & Cost" in md
+    assert scoreboard.runs[0].end_to_end_wall_seconds == 42.0
+    assert "| E2E Wall (s) |" in md
+
+
+def test_benchmark_uses_latest_completed_run_end_not_stage_sum(tmp_path: Path) -> None:
+    run_dir = _write_synthetic_run(
+        tmp_path / "runs",
+        run_id="resumed_run",
+        repo_name="DM-Code-Agent",
+        language="Python",
+        commit_sha="e" * 40,
+        gate_a_first_pass=0.85,
+        degraded=0,
+        sync_err_ms=8.0,
+    )
+    trace_events = [
+        {"event": "run_end", "payload": {"status": "completed", "duration_seconds": 38.25}},
+        {"event": "run_end", "payload": {"status": "failed", "duration_seconds": 90.0}},
+        {"event": "run_end", "payload": {"status": "completed", "duration_seconds": 44.75}},
+        {"event": "run_end", "payload": {"status": "failed", "duration_seconds": 120.0}},
+    ]
+    (run_dir / "trace.jsonl").write_text(
+        "\n".join(json.dumps(event) for event in trace_events) + "\n",
+        encoding="utf-8",
+    )
+
+    metrics = build_benchmark_scoreboard([run_dir]).runs[0]
+    assert metrics.end_to_end_wall_seconds == 44.75
+    assert metrics.end_to_end_wall_seconds != sum(
+        timing.last_completed_latency_seconds or 0.0 for timing in metrics.stage_timings
+    )
+
+
+def test_benchmark_marks_missing_completed_run_end_unknown(tmp_path: Path) -> None:
+    run_dir = _write_synthetic_run(
+        tmp_path / "runs",
+        run_id="incomplete_run",
+        repo_name="DM-Code-Agent",
+        language="Python",
+        commit_sha="e" * 40,
+        gate_a_first_pass=0.85,
+        degraded=0,
+        sync_err_ms=8.0,
+    )
+    (run_dir / "trace.jsonl").write_text(
+        json.dumps({"event": "run_end", "payload": {"status": "failed", "duration_seconds": 90.0}})
+        + "\n",
+        encoding="utf-8",
+    )
+
+    scoreboard = build_benchmark_scoreboard([run_dir])
+    assert scoreboard.runs[0].end_to_end_wall_seconds is None
+    assert "UNKNOWN" in render_benchmark_markdown(scoreboard)
 
 
 def test_cli_benchmark_generates_md_and_json_and_handles_missing_run(

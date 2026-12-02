@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.1",
-  "generated_at": "2026-11-29T05:50:36.655833+00:00",
+  "schema_version": "1.2",
+  "generated_at": "2026-12-02T15:32:58.778685+00:00",
   "run_count": 3,
   "runs": [
     {
@@ -100,7 +100,7 @@
           "artifact_sha256": "e8cfd3746f3d248440ee3c1673059d61c15e10382c4042cdedf395b38b94367d"
         }
       ],
-      "total_computed_wall_seconds": 622.956,
+      "end_to_end_wall_seconds": 596.172,
       "total_cache_hits": 48,
       "estimated_cache_saved_seconds": 818.493,
       "tool_call_count": 78,
@@ -225,7 +225,7 @@
           "artifact_sha256": "abf414a696ccadc1ea7f2351f284c1942a2a7ca69570c8af50d65ba225c98f5a"
         }
       ],
-      "total_computed_wall_seconds": 1068.742,
+      "end_to_end_wall_seconds": 866.578,
       "total_cache_hits": 24,
       "estimated_cache_saved_seconds": 865.925,
       "tool_call_count": 98,
@@ -347,7 +347,7 @@
           "artifact_sha256": "bc7173c452cdd0e90768bbcd531edaf047043bd9dd0e6675951a5b8bf4725f2d"
         }
       ],
-      "total_computed_wall_seconds": 822.79,
+      "end_to_end_wall_seconds": 822.781,
       "total_cache_hits": 0,
       "estimated_cache_saved_seconds": 0.0,
       "tool_call_count": 106,

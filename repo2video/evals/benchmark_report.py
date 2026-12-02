@@ -47,7 +47,7 @@ class BenchmarkRunMetrics(BaseModel):
     total_gate_b_runs: int = 0
     degraded_scene_ids: list[str] = Field(default_factory=list)
     stage_timings: list[StageTimingMetric] = Field(default_factory=list)
-    total_computed_wall_seconds: float = 0.0
+    end_to_end_wall_seconds: float | None = None
     total_cache_hits: int = 0
     estimated_cache_saved_seconds: float = 0.0
     tool_call_count: int = 0
@@ -69,7 +69,7 @@ class BenchmarkRunMetrics(BaseModel):
 class BenchmarkScoreboard(BaseModel):
     """Cross-repository Track 2 benchmark comparison scoreboard."""
 
-    schema_version: str = "1.1"
+    schema_version: str = "1.2"
     generated_at: str
     run_count: int
     runs: list[BenchmarkRunMetrics]
@@ -137,6 +137,7 @@ class _StageAttemptAccum:
 class _TraceMetricsSummary:
     latencies: dict[str, float]
     cache_hits: dict[str, int]
+    end_to_end_wall_seconds: float | None
     effective_tool_calls: int
     effective_prompt_tokens: int | None
     effective_completion_tokens: int | None
@@ -180,11 +181,13 @@ def _parse_trace_metrics(trace_path: Path) -> _TraceMetricsSummary:
     cumulative_llm_cost_usd = 0.0
     saw_cumulative_cost = False
     active_stage_order: list[str] = []
+    end_to_end_wall_seconds: float | None = None
 
     if not trace_path.exists():
         return _TraceMetricsSummary(
             latencies=latencies,
             cache_hits=cache_hits,
+            end_to_end_wall_seconds=None,
             effective_tool_calls=0,
             effective_prompt_tokens=None,
             effective_completion_tokens=None,
@@ -218,6 +221,11 @@ def _parse_trace_metrics(trace_path: Path) -> _TraceMetricsSummary:
         event = rec.get("event")
         payload = rec.get("payload")
         if not isinstance(payload, dict):
+            continue
+
+        if event == "run_end":
+            if payload.get("status") == "completed":
+                end_to_end_wall_seconds = _non_neg_float(payload.get("duration_seconds"))
             continue
 
         if event == "stage_transition":
@@ -320,6 +328,7 @@ def _parse_trace_metrics(trace_path: Path) -> _TraceMetricsSummary:
     return _TraceMetricsSummary(
         latencies=latencies,
         cache_hits=cache_hits,
+        end_to_end_wall_seconds=end_to_end_wall_seconds,
         effective_tool_calls=effective_tool_calls,
         effective_prompt_tokens=eff_prompt,
         effective_completion_tokens=eff_comp,
@@ -447,9 +456,6 @@ def extract_run_metrics(run_dir: Path) -> BenchmarkRunMetrics:
             )
         )
 
-    total_computed_wall_seconds = round(
-        sum(t.last_completed_latency_seconds or 0.0 for t in stage_timings), 3
-    )
     total_cache_hits = sum(t.cache_hits for t in stage_timings)
     estimated_cache_saved_seconds = round(
         sum(t.estimated_cache_saved_seconds for t in stage_timings), 3
@@ -480,7 +486,7 @@ def extract_run_metrics(run_dir: Path) -> BenchmarkRunMetrics:
         total_gate_b_runs=total_gate_b_runs,
         degraded_scene_ids=degraded_scene_ids,
         stage_timings=stage_timings,
-        total_computed_wall_seconds=total_computed_wall_seconds,
+        end_to_end_wall_seconds=trace_metrics.end_to_end_wall_seconds,
         total_cache_hits=total_cache_hits,
         estimated_cache_saved_seconds=estimated_cache_saved_seconds,
         tool_call_count=trace_metrics.effective_tool_calls,
@@ -633,9 +639,9 @@ def render_benchmark_markdown(scoreboard: BenchmarkScoreboard) -> str:
     lines.extend(
         [
             "",
-            "## 2. Stage Wall-Clock Latency, Cache Savings & Cost",
+            "## 2. Stage Timing, End-to-End Wall Time, Cache Savings & Cost",
             "",
-            "| Run ID | LLM Model | TTS | S1 (s) | S2 (s) | S3 (s) | S4 (s) | S5 (s) | S6 (s) | S7 (s) | Total (s) | Cache Hits | Est. Saved (s) | Tool Calls | Prompt / Completion / Cached Tokens | Est. LLM ($) | Est. TTS ($) | Total Cost ($) |",
+            "| Run ID | LLM Model | TTS | S1 (s) | S2 (s) | S3 (s) | S4 (s) | S5 (s) | S6 (s) | S7 (s) | E2E Wall (s) | Cache Hits | Est. Saved (s) | Tool Calls | Prompt / Completion / Cached Tokens | Est. LLM ($) | Est. TTS ($) | Total Cost ($) |",
             "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|",
         ]
     )
@@ -645,7 +651,7 @@ def render_benchmark_markdown(scoreboard: BenchmarkScoreboard) -> str:
         stage_cols = " | ".join(_fmt_opt(tmap.get(s)) for s in STAGE_ORDER)
         lines.append(
             f"| `{r.run_id}` | `{r.llm_model or 'n/a'}` | `{r.tts_provider or 'n/a'}` | "
-            f"{stage_cols} | {r.total_computed_wall_seconds:.2f} | {r.total_cache_hits} | "
+            f"{stage_cols} | {_fmt_opt(r.end_to_end_wall_seconds) if r.end_to_end_wall_seconds is not None else 'UNKNOWN'} | {r.total_cache_hits} | "
             f"{r.estimated_cache_saved_seconds:.2f} | {r.tool_call_count} | "
             f"{_fmt_tokens_breakdown(r)} | {_fmt_usd_opt(r.estimated_llm_cost_usd)} | "
             f"${r.estimated_tts_cost_usd:.4f} | {_fmt_usd_opt(r.estimated_total_cost_usd)} |"
