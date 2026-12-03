@@ -43,7 +43,7 @@ from repo2video.infra.llm import LLMClientProtocol
 from repo2video.infra.process_control import run_managed_command
 from repo2video.infra.tracing import TraceWriter
 
-S6_STAGE_VERSION = "1.1"
+S6_STAGE_VERSION = "1.2"
 
 
 class SingleScenePatch(BaseModel):
@@ -193,22 +193,70 @@ def _patch_scene_for_gate_a(
 def _patch_scene_for_gate_b(
     scene: SceneSpec,
     verdict: VLMReviewVerdict,
+    fact_store: FactStore,
+    script: NarrativeBeatScript,
     llm: LLMClientProtocol,
+    *,
+    prior_error: str | None = None,
 ) -> tuple[SceneSpec, str]:
+    script_scene = next(s for s in script.scenes if s.scene_id == scene.scene_id)
+    referenced_fact_ids: set[str] = set()
+    for beat in script_scene.beats:
+        referenced_fact_ids.update(beat.fact_ids)
+    primary_fact_id = getattr(scene, "primary_fact_id", None)
+    if isinstance(primary_fact_id, str):
+        referenced_fact_ids.add(primary_fact_id)
+
+    facts_context = [
+        {
+            "fact_id": f.fact_id,
+            "evidence_type": f.evidence.evidence_type,
+            "posix_path": f.evidence.posix_path,
+            "start_line": f.evidence.start_line,
+            "end_line": f.evidence.end_line,
+        }
+        for f in fact_store.facts
+        if f.fact_id in referenced_fact_ids
+    ]
+    beats_context = [
+        {
+            "beat_id": b.beat_id,
+            "fact_ids": b.fact_ids,
+            "expected_visual_entities": b.expected_visual_entities,
+            "visual_intent": b.visual_intent,
+        }
+        for b in script_scene.beats
+    ]
+    prior_error_section = (
+        f"\n\nCRITICAL — Previous patch attempt was rejected:\n{prior_error}\n"
+        "You MUST fix this exact error while addressing the VLM verdict."
+        if prior_error
+        else ""
+    )
+
     messages = [
         {
             "role": "system",
             "content": (
-                "You are refining a single SceneSpec after Gate B multimodal visual + narrative alignment review. "
-                "Preserve scene_id, beat_ids, valid fact_ids, and expected_visual_entities / represented_entities "
-                "while addressing the VLM's visual/semantic guidance."
+                "You are refining a single SceneSpec after Gate B multimodal visual + narrative alignment review.\n"
+                "HARD CONSTRAINTS:\n"
+                f"1. KEEP the exact same `archetype` (`{scene.archetype}`), `scene_id`, and `beat_id` list. "
+                "NEVER convert `code_spotlight` into `split_mechanism` or `hero_hook`/`outro_summary` into `topology_flow`.\n"
+                "2. For `code_spotlight` / `split_mechanism`, every `focus_step`'s `focus_start_line..focus_end_line` "
+                "MUST stay strictly within `primary_fact_id`'s `[start_line, end_line]` from Valid Facts Context.\n"
+                "3. Keep ALL `expected_visual_entities` covered inside `represented_entities` or node/primitive IDs.\n"
+                "4. Prevent Gate A DOM text overflow: keep `DiagramSlot` compact (at most 5 primitives, short labels/sublabels, "
+                "avoid squeezing >= 6 rows into vertical `flow` or 1-row `grid` boxes)."
             ),
         },
         {
             "role": "user",
             "content": (
                 f"Current SceneSpec:\n{scene.model_dump_json(indent=2)}\n\n"
+                f"Valid Facts Context:\n{json.dumps(facts_context, indent=2, ensure_ascii=False)}\n\n"
+                f"Script Beats Context:\n{json.dumps(beats_context, indent=2, ensure_ascii=False)}\n\n"
                 f"VLM Verdict:\n{verdict.model_dump_json(indent=2)}"
+                f"{prior_error_section}"
             ),
         },
     ]
@@ -236,10 +284,19 @@ def _run_gate_b_review(
         {
             "role": "system",
             "content": (
-                "You are Gate B reviewer evaluating a rendered scene Contact Sheet on TWO dimensions:\n"
-                "1. Visual Quality (hierarchy, spacing, contrast, readability)\n"
-                "2. Narrative Alignment (do the rendered visuals actually depict the expected_visual_entities "
-                "and visual_intent for each beat?)\n"
+                "You are Gate B reviewer evaluating a rendered scene Contact Sheet (scaled 1920x1080 tiles; "
+                "metadata footer sits below each frame) on TWO dimensions:\n"
+                "1. Visual Quality (1-10): hierarchy, spacing, readability, contrast, balance.\n"
+                "2. Narrative Alignment (1-10): do the rendered visuals accurately represent the key technical "
+                "entities and structure in `expected_visual_entities` / `visual_intent`?\n\n"
+                "CALIBRATION RULES:\n"
+                "- This renderer uses strictly controlled engineering templates (`hero_hook`, `topology_flow`, "
+                "`code_spotlight`, `split_mechanism` with `flow`/`tree`/`grid` + 5 schematic primitives, `outro_summary`). "
+                "Do NOT penalize for lacking custom freehand illustrations, bespoke UI widgets, or hand-drawn metaphors.\n"
+                "- `hero_hook` and `outro_summary` are intentionally static title/summary cards where only the bottom "
+                "caption advances across beats; do NOT fail them merely because the card layout stays consistent.\n"
+                "- Set `passed=true` whenever `visual_quality_score >= 7` AND `narrative_alignment_score >= 7` "
+                "with no severe clipping, overlap, or semantic contradiction.\n"
                 "Return structured VLMReviewVerdict."
             ),
         },
@@ -266,6 +323,8 @@ class _SceneVerifyState:
     gate_a_passed: bool = False
     gate_b_passed: bool = False
     latest_sheet_rel: str | None = None
+    last_verdict: VLMReviewVerdict | None = None
+    last_patch_error: str | None = None
 
 
 def run_s6_verify_repair(
@@ -481,11 +540,24 @@ def run_s6_verify_repair(
             ):
                 return _run_gate_b_review(states[sid_w].current_scene, script, sheet_abs, llm)
 
-        verdicts = run_bounded_parallel(pending_b_ids, _review_b_worker, max_workers=2)
+        review_ids = [
+            sid
+            for sid in pending_b_ids
+            if states[sid].last_patch_error is None or states[sid].last_verdict is None
+        ]
+        reused_ids = [sid for sid in pending_b_ids if sid not in review_ids]
+
+        verdicts = (
+            run_bounded_parallel(review_ids, _review_b_worker, max_workers=4)
+            if review_ids
+            else []
+        )
         to_repair_b: list[tuple[str, VLMReviewVerdict]] = []
 
-        for sid, verdict in zip(pending_b_ids, verdicts, strict=True):
+        for sid, verdict in zip(review_ids, verdicts, strict=True):
             state = states[sid]
+            state.last_verdict = verdict
+            state.last_patch_error = None
             total_gate_b_runs += 1
             visual_scores.append(verdict.visual_quality_score)
             alignment_scores.append(verdict.narrative_alignment_score)
@@ -527,6 +599,14 @@ def run_s6_verify_repair(
             else:
                 to_repair_b.append((sid, verdict))
 
+        # Scenes whose previous Gate B patch failed contract validation or Gate A recheck
+        # reuse their last VLM verdict and retry patching directly with concrete error feedback.
+        if b_try < max_gate_b_retries:
+            for sid in reused_ids:
+                last_v = states[sid].last_verdict
+                if last_v is not None:
+                    to_repair_b.append((sid, last_v))
+
         next_pending_b: list[str] = []
         if to_repair_b:
             def _repair_b_worker(item: tuple[str, VLMReviewVerdict]) -> tuple[SceneSpec, str]:
@@ -536,15 +616,44 @@ def run_s6_verify_repair(
                     if trace is not None
                     else nullcontext()
                 ):
-                    return _patch_scene_for_gate_b(states[sid_w].current_scene, verdict_w, llm)
+                    return _patch_scene_for_gate_b(
+                        states[sid_w].current_scene,
+                        verdict_w,
+                        fact_store,
+                        script,
+                        llm,
+                        prior_error=states[sid_w].last_patch_error,
+                    )
 
-            patched_b_list = run_bounded_parallel(to_repair_b, _repair_b_worker, max_workers=2)
+            patched_b_list = run_bounded_parallel(to_repair_b, _repair_b_worker, max_workers=4)
             valid_b_items: list[tuple[str, VLMReviewVerdict, SceneSpec, str]] = []
             recheck_ids: list[str] = []
             for (sid, verdict), (patched_b, summary_b) in zip(
                 to_repair_b, patched_b_list, strict=True
             ):
                 state = states[sid]
+                if patched_b.archetype != state.current_scene.archetype:
+                    err_msg = (
+                        f"Archetype mutation forbidden during Gate B repair: "
+                        f"expected `{state.current_scene.archetype}`, got `{patched_b.archetype}`."
+                    )
+                    state.attempts.append(
+                        GateSceneAttempt(
+                            attempt_index=b_try,
+                            gate="gate_b",
+                            passed=False,
+                            visual_quality_score=verdict.visual_quality_score,
+                            narrative_alignment_score=verdict.narrative_alignment_score,
+                            contact_sheet_rel_path=state.latest_sheet_rel,
+                            diagnostics=verdict.issues,
+                            patch_summary=f"Rejected invalid Gate B patch: {err_msg}",
+                        )
+                    )
+                    working_dsl.scenes[state.index] = state.current_scene
+                    state.last_patch_error = err_msg
+                    next_pending_b.append(sid)
+                    continue
+
                 candidate_dsl = working_dsl.model_copy(deep=True)
                 candidate_dsl.scenes[state.index] = patched_b
                 try:
@@ -563,7 +672,8 @@ def run_s6_verify_repair(
                         )
                     )
                     working_dsl.scenes[state.index] = state.current_scene
-                    state.gate_b_passed = False
+                    state.last_patch_error = f"Contract validation failed: {exc}"
+                    next_pending_b.append(sid)
                     continue
                 working_dsl.scenes[state.index] = patched_b
                 recheck_ids.append(sid)
@@ -585,7 +695,6 @@ def run_s6_verify_repair(
             for sid, verdict, patched_b, summary_b in valid_b_items:
                 state = states[sid]
                 recheck = recheck_map[sid]
-                state.latest_sheet_rel = recheck.contact_sheet_rel_path
                 state.attempts.append(
                     GateSceneAttempt(
                         attempt_index=b_try,
@@ -603,9 +712,18 @@ def run_s6_verify_repair(
                 )
                 if not recheck.passed:
                     working_dsl.scenes[state.index] = state.current_scene
-                    state.gate_b_passed = False
+                    overflow_summary = "; ".join(
+                        f"{d.selector_or_id}: {d.message}" for d in recheck.diagnostics[:5]
+                    )
+                    state.last_patch_error = (
+                        f"Gate A geometry recheck failed on previous patch ({overflow_summary}). "
+                        "Shorten labels/sublabels or reduce primitives so all text fits inside its box."
+                    )
+                    next_pending_b.append(sid)
                 else:
                     state.current_scene = patched_b
+                    state.latest_sheet_rel = recheck.contact_sheet_rel_path
+                    state.last_patch_error = None
                     next_pending_b.append(sid)
 
         pending_b_ids = next_pending_b

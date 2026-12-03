@@ -16,6 +16,7 @@ export interface ContactSheetGridSpec {
   readonly rows: number;
   readonly tileWidth: number;
   readonly tileHeight: number;
+  readonly footerHeight: number;
   readonly headerHeight: number;
   readonly padding: number;
   readonly gap: number;
@@ -104,8 +105,9 @@ export function computeContactSheetGrid(frameCount: number): ContactSheetGridSpe
     rows = 2;
   }
 
-  const tileWidth = 640;
-  const tileHeight = 360;
+  const tileWidth = 960;
+  const tileHeight = 540;
+  const footerHeight = 34;
   const headerHeight = 44;
   const padding = 20;
   const gap = 16;
@@ -115,11 +117,12 @@ export function computeContactSheetGrid(frameCount: number): ContactSheetGridSpe
     rows,
     tileWidth,
     tileHeight,
+    footerHeight,
     headerHeight,
     padding,
     gap,
     sheetWidth: padding * 2 + cols * tileWidth + (cols - 1) * gap,
-    sheetHeight: padding * 2 + headerHeight + rows * tileHeight + (rows - 1) * gap,
+    sheetHeight: padding * 2 + headerHeight + rows * (tileHeight + footerHeight) + (rows - 1) * gap,
   };
 }
 
@@ -176,34 +179,34 @@ export function buildContactSheetHtml(
       .grid {
         display: grid;
         grid-template-columns: repeat(${grid.cols}, ${grid.tileWidth}px);
-        grid-auto-rows: ${grid.tileHeight}px;
+        grid-auto-rows: ${grid.tileHeight + grid.footerHeight}px;
         gap: ${grid.gap}px;
       }
       .tile {
-        position: relative;
+        display: flex;
+        flex-direction: column;
         width: ${grid.tileWidth}px;
-        height: ${grid.tileHeight}px;
+        height: ${grid.tileHeight + grid.footerHeight}px;
         border: 1px solid rgba(226, 232, 240, 0.22);
         border-radius: 8px;
         overflow: hidden;
         background: #12161F;
       }
       .tile img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
+        width: ${grid.tileWidth}px;
+        height: ${grid.tileHeight}px;
+        object-fit: contain;
         display: block;
+        flex: 0 0 ${grid.tileHeight}px;
       }
       .watermark {
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
+        height: ${grid.footerHeight}px;
+        flex: 0 0 ${grid.footerHeight}px;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 6px 10px;
-        background: rgba(11, 13, 18, 0.84);
+        padding: 0 12px;
+        background: #0F131C;
         border-top: 1px solid rgba(226, 232, 240, 0.16);
         font-size: 13px;
       }

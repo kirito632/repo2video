@@ -295,3 +295,48 @@ def test_run_bounded_parallel_propagates_cancellation_and_preserves_order() -> N
             run_bounded_parallel([0, 1, 2, 3], _worker, max_workers=2)
     finally:
         reset_current_token(handle)
+
+
+def test_s6_gate_b_recovers_after_contract_rejection_without_immediate_degrade(
+    tmp_path: Path,
+) -> None:
+    manifest, fs, script, timeline, dsl = _build_stage_inputs(tmp_path)
+    ws = RunWorkspace(
+        tmp_path / "runs" / "s6_gb_recover", run_id="s6_gb_recover", target_input="local"
+    )
+    runner = _FakeGateARunner({})
+
+    s03_orig = dsl.scenes[2]
+    assert isinstance(s03_orig, CodeSpotlightSceneSpec)
+    # Attempt 0 Gate B patch violates focus line bounds -> rejected, then retried with error feedback
+    invalid_step = s03_orig.focus_steps[0].model_copy(
+        update={"focus_start_line": 999, "focus_end_line": 1005}
+    )
+    bad_s03 = s03_orig.model_copy(update={"focus_steps": [invalid_step]})
+    good_s03 = s03_orig.model_copy(update={"heading": "Recovered Step 1"})
+
+    # 5 scenes in attempt 0 (s03 fails VLM); attempt 1 reuses s03's verdict (no extra VLM call)
+    # and patches good_s03; attempt 2 re-reviews s03 and passes.
+    llm = ScriptedLLMClient(
+        structured_turns=[
+            SingleScenePatch(patch_summary="Bad out-of-range line", scene=bad_s03),
+            SingleScenePatch(patch_summary="Fixed within fact bounds", scene=good_s03),
+        ],
+        vision_turns=[
+            VLMReviewVerdict(passed=True, visual_quality_score=8, narrative_alignment_score=8),
+            VLMReviewVerdict(passed=True, visual_quality_score=8, narrative_alignment_score=8),
+            VLMReviewVerdict(passed=False, visual_quality_score=6, narrative_alignment_score=5),
+            VLMReviewVerdict(passed=True, visual_quality_score=8, narrative_alignment_score=8),
+            VLMReviewVerdict(passed=True, visual_quality_score=8, narrative_alignment_score=8),
+            VLMReviewVerdict(passed=True, visual_quality_score=8, narrative_alignment_score=8),
+        ],
+    )
+
+    verified_dsl, ledger, _ = run_s6_verify_repair(
+        manifest, fs, script, timeline, dsl, "d" * 64, ws, llm, runner
+    )
+    assert ledger.degraded_scene_ids == []
+    assert isinstance(verified_dsl.scenes[2], CodeSpotlightSceneSpec)
+    assert verified_dsl.scenes[2].heading == "Recovered Step 1"
+    # Only 6 VLM calls total (5 initial + 1 post-recovery), no wasted call on rejected patch
+    assert ledger.total_gate_b_runs == 6

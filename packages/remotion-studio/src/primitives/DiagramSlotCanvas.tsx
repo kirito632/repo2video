@@ -54,13 +54,13 @@ export const DiagramSlotCanvas: React.FC<DiagramSlotCanvasProps> = ({
 
   const pulseProgress = activeBeat
     ? Math.max(
-        0,
-        Math.min(
-          1,
-          (localFrame - activeBeat.local_start_frame) /
-            Math.max(1, activeBeat.local_end_frame - activeBeat.local_start_frame),
-        ),
-      )
+      0,
+      Math.min(
+        1,
+        (localFrame - activeBeat.local_start_frame) /
+        Math.max(1, activeBeat.local_end_frame - activeBeat.local_start_frame),
+      ),
+    )
     : 0;
 
   return (
@@ -94,6 +94,7 @@ export const DiagramSlotCanvas: React.FC<DiagramSlotCanvasProps> = ({
           }
           const isActive = activeTargets.has(prim.id);
           const isDimmed = dimmedTargets.has(prim.id);
+          const isCompact = rect.height < 96;
 
           return (
             <div
@@ -108,37 +109,39 @@ export const DiagramSlotCanvas: React.FC<DiagramSlotCanvasProps> = ({
                 backgroundColor: isActive ? colors.bgElevated : colors.bgCanvas,
                 border: `1.5px solid ${isActive ? colors.borderFocus : colors.borderStrong}`,
                 borderRadius: prim.kind === "data_packet" ? radiiPx.pill : radiiPx.md,
-                padding: "12px 16px",
+                padding: isCompact ? "8px 12px" : "12px 16px",
                 boxSizing: "border-box",
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "center",
-                gap: 6,
-                opacity: isDimmed ? 0.42 : 1,
+                gap: isCompact ? 3 : 6,
+                opacity: isDimmed ? 0.5 : 1,
                 boxShadow: isActive ? shadows.elevatedCallout : shadows.cardSubtle,
                 overflow: "hidden",
               }}
             >
-              <div
-                style={{
-                  fontFamily: typography.fontMono,
-                  fontSize: 13,
-                  color: isActive ? colors.accentPrimary : colors.textMuted,
-                  textTransform: "uppercase",
-                  letterSpacing: typography.letterSpacing.capsBadge,
-                }}
-              >
-                {prim.kind.replace("_", " ")}
-              </div>
+              {!isCompact ? (
+                <div
+                  style={{
+                    fontFamily: typography.fontMono,
+                    fontSize: 14,
+                    color: isActive ? colors.accentPrimary : colors.textSecondary,
+                    textTransform: "uppercase",
+                    letterSpacing: typography.letterSpacing.capsBadge,
+                  }}
+                >
+                  {prim.kind.replace("_", " ")}
+                </div>
+              ) : null}
               <div
                 style={{
                   fontFamily: typography.fontSans,
-                  fontSize: 17,
+                  fontSize: isCompact ? 16 : 18,
                   fontWeight: 600,
                   color: colors.textPrimary,
                   lineHeight: 1.25,
                   display: "-webkit-box",
-                  WebkitLineClamp: 2,
+                  WebkitLineClamp: isCompact ? 1 : 2,
                   WebkitBoxOrient: "vertical",
                   overflow: "hidden",
                   overflowWrap: "anywhere",
@@ -150,26 +153,30 @@ export const DiagramSlotCanvas: React.FC<DiagramSlotCanvasProps> = ({
                 <div
                   style={{
                     fontFamily: typography.fontSans,
-                    fontSize: 14,
+                    fontSize: isCompact ? 13 : 15,
                     color: colors.textSecondary,
-                    lineHeight: 1.35,
+                    lineHeight: 1.32,
+                    display: "-webkit-box",
+                    WebkitLineClamp: isCompact ? 1 : 2,
+                    WebkitBoxOrient: "vertical",
+                    overflow: "hidden",
                     overflowWrap: "anywhere",
                   }}
                 >
                   {prim.sublabel}
                 </div>
               ) : null}
-              {prim.items && prim.items.length > 0 ? (
+              {!isCompact && prim.items && prim.items.length > 0 ? (
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
                   {prim.items.map((item, idx) => (
                     <span
                       key={idx}
                       style={{
                         fontFamily: typography.fontMono,
-                        fontSize: 13,
-                        color: colors.textSecondary,
+                        fontSize: 14,
+                        color: colors.textPrimary,
                         backgroundColor: colors.bgSurface,
-                        border: `1px solid ${colors.borderHairline}`,
+                        border: `1px solid ${colors.borderStrong}`,
                         borderRadius: radiiPx.sm,
                         padding: "2px 8px",
                       }}

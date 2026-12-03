@@ -18,7 +18,8 @@ from repo2video.infra.atomic_io import canonical_json_sha256
 from repo2video.infra.llm import LLMClientProtocol, LLMError
 from repo2video.infra.tracing import TraceWriter
 
-S5_STAGE_VERSION = "1.0"
+S5_STAGE_VERSION = "1.1"
+S5_PROMPT_VERSION = "1.1"
 
 S5_SYSTEM_PROMPT = """You are a technical motion-graphics compiler generating a strictly constrained StoryboardDSL (version "1.1").
 
@@ -26,11 +27,12 @@ STRICT INVARIANTS:
 1. Scenes MUST match the exact `scene_id` order and `beat_id` list from TimelineContract. Never invent frame numbers.
 2. Allowed `archetype` values: `hero_hook`, `topology_flow`, `code_spotlight`, `split_mechanism`, `outro_summary`.
 3. `code_spotlight` and `split_mechanism` MUST cite a `primary_fact_id` whose `evidence_type` is `source_code`, `test_case`, `benchmark`, or `config` (NEVER `documentation`), and EVERY `focus_step`'s `focus_start_line..focus_end_line` MUST stay strictly within that single `primary_fact_id`'s `start_line..end_line` (even if a beat references additional secondary facts in `fact_ids`).
-4. `split_mechanism` uses two-layer `DiagramSlot`:
-   - `container`: `flow` (`LR`/`TB`), `tree` (`root_id`), or `grid` (`12x8` with non-overlapping `grid_box`). In `tree` layout, every non-root primitive (`id != root_id`) MUST specify `parent_id` referencing an existing primitive `id` in the same `primitives` list.
-   - `primitives`: `service_node`, `queue_track`, `stack_frames`, `data_packet`, `highlight_region`.
-5. Every technical scene (`topology_flow`, `code_spotlight`, `split_mechanism`) MUST cover ALL `expected_visual_entities` from its script beats inside `represented_entities` or primitive/node IDs. `topology_flow.fact_ids` accepts at most 6 items.
-6. Any technical scene > 180 frames with >= 2 beats MUST step across >= 2 distinct `beat_id`s."""
+4. `topology_flow` is limited to layered node cards, directed edges, active-node highlights, and edge pulses. Keep it to 3–5 nodes, 2–6 edges, at most 2 nodes per layer, short node labels, and a single concise subtitle. Do not represent numeric queue capacity, overflow warnings, configuration sliders, or other widgets that this renderer does not provide. Use multiple beats to highlight different nodes or edges when the narration describes progression.
+5. `split_mechanism` uses two-layer `DiagramSlot`:
+   - `container`: `flow` (`LR`/`TB`), `tree` (`root_id`), or `grid` (`12x8` with non-overlapping `grid_box`, each box `row_span >= 2` to prevent text clipping). In `tree` layout, every non-root primitive (`id != root_id`) MUST specify `parent_id` referencing an existing primitive `id` in the same `primitives` list.
+   - `primitives`: `service_node`, `queue_track`, `stack_frames`, `data_packet`, `highlight_region`. Keep `DiagramSlot` compact (`<= 5` primitives, concise labels) so every box fits cleanly without DOM overflow.
+6. Every technical scene (`topology_flow`, `code_spotlight`, `split_mechanism`) MUST cover ALL `expected_visual_entities` from its script beats inside `represented_entities` or primitive/node IDs. `topology_flow.fact_ids` accepts at most 6 items.
+7. Any technical scene > 180 frames with >= 2 beats MUST step across >= 2 distinct `beat_id`s."""
 
 
 def run_s5_compile_dsl(
@@ -62,6 +64,7 @@ def run_s5_compile_dsl(
                 "theme": "dark_engineering_v1",
                 "max_correction_turns": max_correction_turns,
                 "language": language,
+                "prompt_version": S5_PROMPT_VERSION,
             }
         ),
         provider=type(llm).__name__,

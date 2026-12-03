@@ -89,7 +89,7 @@ export const ConnectorLayer: React.FC<ConnectorLayerProps> = ({
           markerHeight="6"
           orient="auto-start-reverse"
         >
-          <path d="M 0 1 L 10 5 L 0 9 z" fill={colors.borderStrong} />
+          <path d="M 0 1 L 10 5 L 0 9 z" fill={colors.accentSecondary} />
         </marker>
         <marker
           id={activeMarkerId}
@@ -125,8 +125,8 @@ export const ConnectorLayer: React.FC<ConnectorLayerProps> = ({
             <path
               d={pathD}
               fill="none"
-              stroke={isActive ? colors.accentPrimary : colors.borderStrong}
-              strokeWidth={isActive ? 2.5 : 1.75}
+              stroke={isActive ? colors.accentPrimary : colors.accentSecondary}
+              strokeWidth={isActive ? 3 : 2.2}
               strokeDasharray={isActive ? "8 6" : undefined}
               strokeDashoffset={isActive ? -Math.round(pulseProgress * 48) : undefined}
               markerEnd={`url(#${isActive ? activeMarkerId : markerId})`}
@@ -136,9 +136,9 @@ export const ConnectorLayer: React.FC<ConnectorLayerProps> = ({
                 x={labelX}
                 y={labelY}
                 textAnchor="middle"
-                fill={isActive ? colors.accentPrimary : colors.textSecondary}
+                fill={isActive ? colors.accentPrimary : colors.textPrimary}
                 fontFamily={typography.fontMono}
-                fontSize={14}
+                fontSize={15}
               >
                 {edge.label}
               </text>

@@ -12,7 +12,7 @@
 1. **Token 与成本盲区（`O1`）**：`trace.jsonl` 未采集真实 `prompt / completion / cached tokens`，且追加式日志在 `resume` 后被重复累加，导致 `docs/benchmark_report.md` 出现 `Tokens: n/a`；同时 `OpenAIProvider` 在多轮工具调用与推理模型参数（`temperature`）上存在协议兼容隐患。
 2. **S2 多轮探索上下文膨胀（`O2`）**：`S2_EXPLORE_FACTS` 工具观测随轮次累积，但若盲目做全局读去重或低阈值逐轮原地改写，既可能造成“旧观测已折叠 + 重读被拦截”的死锁，也会击穿现代 LLM 的自动前缀 KV Cache。
 3. **Gate A 首过率偏低（42.9%–50.0%）与 Gate B 未闭环（`O3`）**：字幕叠层与内容区下沿冲突、`DiagramSlotCanvas` 内边距未扣除、`nowrap + ellipsis` 触发二次 `text_overflow`；且 `--skip-gate-b` 时 `ThreeAxisQualitySummary` 硬编码写入 `9.0` 假分，`attempt_999` 保底降级亦存在未过检假阳性。
-4. **端到端耗时过长（758s–802s，~13 分钟）（`O4`）**：`S6`（250s–302s）每次场景校验均冷启 Webpack 打包与 Chromium；`S7`（165s–234s）再次重复 Webpack 打包且未显式调优多核渲染并发度；`S4` TTS 与 `S6` 修补均为纯串行。
+4. **端到端耗时过长（历史记录约 758s–802s）（`O4`）**：`S6`（250s–302s）每次场景校验均冷启 Webpack 打包与 Chromium；`S7`（165s–234s）再次重复 Webpack 打包且未显式调优多核渲染并发度；`S4` TTS 与 `S6` 修补均为纯串行。历史 benchmark 同时包含失败、resume 和不同阶段重跑，阶段耗时合计不能直接当成一次完整运行的端到端时间。
 
 ---
 
@@ -64,3 +64,17 @@
 - 单次运行 `runs/<run_id>/dist/showroom/` 默认仍读取同目录 `./render_bundle.json` 与 `./video.mp4`；
 - `showroom-web` 启动时先探测可选 `./demos_manifest.json`（或 `?demo=<slug>`），存在时启用顶栏多仓库切换器并按选定 Demo 的路径前缀加载视频、源码切片与 Contact Sheets，不存在时 100% 保持原单仓库零配置行为；
 - `scripts/publish_showroom_demo.py` 打包多运行站点时仅拷贝 `06_gate_ledger.json` 实际引用的 Contact Sheet PNG，剔除作废中间截图控制静态站点体积。
+
+### 2.6 `O4` 性能目标与可比性校准
+
+现有规格把“性能砍半”“S6 < 60s”“S7 60–90s”和“端到端 < 300s”并列，但没有固定机器、输出帧数、缓存状态或配对基线。C 仓库的 S1–S5 已耗时约 `202s`，因此 S6 `< 60s` 与 S7 `60–90s` 也不能保证总耗时低于 `300s`。三个 v1.2 benchmark 最近成功完整运行的 `run_end.duration_seconds` 约为 `596s`、`867s`、`823s`，而报表阶段求和约为 `623s`、`1069s`、`823s`；差异说明阶段最近成功耗时可能来自不同 resume 轮次。
+
+公开同类项目没有给出可直接比较的全流程视频完成时限。GitDiagram 的架构文档给出 `300s` 路由预算和更短的应用截止时间，这是云端请求生命周期预算，不是视频生成完成时间 SLA；它还通过有界仓库摘录、持久化成功产物及独立渲染容器控制成本。PaperView 文档提供可选视频长度、草稿模式和分辨率，但没有声明端到端时限。codebase-flow-video 使用 Tree-sitter 代码图、变更文件增量解析和定向查询，并在渲染前校验覆盖与布局，也没有公布完成时限。
+
+- GitDiagram: <https://github.com/ahmedkhaleel2004/gitdiagram/blob/main/docs/architecture.md>
+- PaperView: <https://github.com/ssrajadh/paperview/blob/main/README.md>
+- codebase-flow-video: <https://github.com/faizankhan789/codebase-flow-video>
+
+因此 `300s` 不能作为所有仓库、所有输出规格的统一目标，也不能据同类项目宣称行业惯例。`O4` 保留“性能减半”的产品意图，将可验收目标改为固定三语言工作负载上 v1.2 相对 v1.1 配对基线的端到端墙钟耗时中位数降低至少 50%，逐仓库计算而不以快仓库抵消慢仓库。绝对耗时仍须报告，但只作为工作负载结果，不能在缺少规模分档和机器约束时作为通用门槛。
+
+配对基准必须使用完整运行记录中的 `run_end.payload.duration_seconds`，而不是把每阶段最近一次成功耗时拼成总数。每个版本/仓库至少运行三次，并固定仓库 commit、机器、模型/TTS、Gate 配置和目标成片时长；同时报告每次耗时、中位数、输出帧数与质量门禁结果。配对条件或样本不足时，性能判定为 `UNKNOWN`。

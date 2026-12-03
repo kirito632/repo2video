@@ -55,6 +55,36 @@ function resolveRenderConcurrency(): number {
   return Math.max(1, Math.min(6, Math.floor(cpus / 2) || 1));
 }
 
+type X264Preset =
+  | "superfast"
+  | "veryfast"
+  | "faster"
+  | "fast"
+  | "medium"
+  | "slow"
+  | "slower"
+  | "veryslow"
+  | "placebo";
+
+function resolveX264Preset(): X264Preset {
+  const envVal = process.env.REMOTION_X264_PRESET?.trim();
+  const allowed: readonly X264Preset[] = [
+    "superfast",
+    "veryfast",
+    "faster",
+    "fast",
+    "medium",
+    "slow",
+    "slower",
+    "veryslow",
+    "placebo",
+  ];
+  if (envVal && (allowed as readonly string[]).includes(envVal)) {
+    return envVal as X264Preset;
+  }
+  return "veryfast";
+}
+
 function resolveBrowserExecutable(): string | undefined {
   const fromEnv = process.env.REMOTION_BROWSER_EXECUTABLE;
   if (fromEnv && fs.existsSync(fromEnv)) {
@@ -120,11 +150,16 @@ async function main(): Promise<void> {
     });
 
     const concurrency = resolveRenderConcurrency();
+    const x264Preset = resolveX264Preset();
+    const imageFormat = "jpeg" as const;
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     await renderMedia({
       composition,
       serveUrl,
       codec: "h264",
+      imageFormat,
+      jpegQuality: 88,
+      x264Preset,
       outputLocation: outPath,
       inputProps,
       concurrency,
@@ -138,6 +173,8 @@ async function main(): Promise<void> {
         frames: composition.durationInFrames,
         reusedBundle: canReuseServeUrl,
         concurrency,
+        imageFormat,
+        x264Preset,
       }),
     );
   } finally {

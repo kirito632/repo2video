@@ -164,6 +164,9 @@ def test_s3_language_prompt_and_cache_fingerprint_separation(tmp_path: Path) -> 
     assert "OUTPUT LANGUAGE = ENGLISH" in en_prompt
     assert "complete, natural, human-readable sentence" in zh_prompt
     assert "complete, natural, human-readable sentence" in en_prompt
+    assert "50–75 second" in zh_prompt
+    assert "service_node" in zh_prompt
+    assert "MUST have **1 beat**" in zh_prompt
 
     fs = _make_fact_store(tmp_path)
     ws = RunWorkspace(tmp_path / "runs" / "s3_lang", run_id="s3_lang", target_input="local")

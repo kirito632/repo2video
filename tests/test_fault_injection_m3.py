@@ -349,12 +349,13 @@ def test_fault_case_4_gate_b_patch_mandatory_gate_a_recheck(tmp_path: Path) -> N
             message="Gate B patch pushed worker_box outside 1920x1080.",
         )
     ]
-    runner_fail = _ScriptedGateARunner({("s04", 100): recheck_break})
+    runner_fail = _ScriptedGateARunner({("s04", 100): recheck_break, ("s04", 101): recheck_break})
     broken_s04 = dsl_b.scenes[3].model_copy(update={"heading": "Step 2 Broken Geometry"})
 
     llm_fail = ScriptedLLMClient(
         structured_turns=[
-            SingleScenePatch(patch_summary="Expand s04 diagram", scene=broken_s04)
+            SingleScenePatch(patch_summary="Expand s04 diagram", scene=broken_s04),
+            SingleScenePatch(patch_summary="Retry s04 diagram still broken", scene=broken_s04),
         ],
         vision_turns=[
             VLMReviewVerdict(passed=True, visual_quality_score=9, narrative_alignment_score=9),  # s01
@@ -373,6 +374,7 @@ def test_fault_case_4_gate_b_patch_mandatory_gate_a_recheck(tmp_path: Path) -> N
         manifest_b, fs_b, script_b, timeline_b, dsl_b, "f" * 64, ws_fail, llm_fail, runner_fail
     )
     assert ("s04", 100) in runner_fail.calls
+    assert ("s04", 101) in runner_fail.calls
     assert ("s04", 999) in runner_fail.calls
     assert ledger_fail.degraded_scene_ids == ["s04"]
     assert isinstance(verified_fail.scenes[3], CodeSpotlightSceneSpec)

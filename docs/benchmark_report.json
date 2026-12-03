@@ -1,7 +1,7 @@
 {
   "schema_version": "1.2",
-  "generated_at": "2026-12-02T15:32:58.778685+00:00",
-  "run_count": 3,
+  "generated_at": "2026-12-02T16:18:46.488875+00:00",
+  "run_count": 4,
   "runs": [
     {
       "run_id": "dm_code_agent_v12_m7_live",
@@ -372,10 +372,128 @@
         "s6_verify_repair": "42026bb65dc2fb58911e34d4b2ed7107e4e49d67a719aae9f5b82489d330827d",
         "s7_render_bundle": "bc7173c452cdd0e90768bbcd531edaf047043bd9dd0e6675951a5b8bf4725f2d"
       }
+    },
+    {
+      "run_id": "esp32_quality_20261203",
+      "repo_name": "esp32-s3-edge-gateway",
+      "primary_language": "C",
+      "commit_sha": "c26762dda0de9a2729d56eee5421998033f5c82d",
+      "status": "completed",
+      "completed_stage_count": 7,
+      "video_duration_seconds": 69.4,
+      "total_frames": 2082,
+      "tts_beat_count": 8,
+      "tts_provider": "edge",
+      "llm_provider": "OpenAIProvider",
+      "llm_model": "deepseek-flash",
+      "quality_summary": {
+        "verified_fact_count": 23,
+        "author_claimed_fact_count": 2,
+        "fact_citation_coverage_ratio": 1.0,
+        "max_audio_sync_error_ms": 13.333,
+        "gate_a_first_pass_rate": 1.0,
+        "mean_visual_quality_score": 8.0,
+        "degraded_scene_count": 0,
+        "deterministic_entity_coverage_ratio": 1.0,
+        "mean_narrative_alignment_score": 8.6
+      },
+      "total_gate_a_runs": 1,
+      "total_gate_b_runs": 5,
+      "degraded_scene_ids": [],
+      "stage_timings": [
+        {
+          "stage": "s1_ingest",
+          "last_completed_latency_seconds": 1.985,
+          "cache_hits": 0,
+          "estimated_cache_saved_seconds": 0.0,
+          "provider": null,
+          "model_version": null,
+          "artifact_sha256": "96f0428ec4324110f3cc61d2734e8e339ed8f644238c1e400cc018cfc789a192"
+        },
+        {
+          "stage": "s2_explore_facts",
+          "last_completed_latency_seconds": 56.173,
+          "cache_hits": 0,
+          "estimated_cache_saved_seconds": 0.0,
+          "provider": "OpenAIProvider",
+          "model_version": "deepseek-flash",
+          "artifact_sha256": "fdf90226a7e2919177f8d7e998249d742d06a97f518198bb0bcddd63a055dffc"
+        },
+        {
+          "stage": "s3_plan_script",
+          "last_completed_latency_seconds": 45.845,
+          "cache_hits": 0,
+          "estimated_cache_saved_seconds": 0.0,
+          "provider": "OpenAIProvider",
+          "model_version": "deepseek-flash",
+          "artifact_sha256": "3215d29a28b1e184d62fa2cd5b0f8803d09a18cf47f0b22df8ccf99fe4fabccd"
+        },
+        {
+          "stage": "s4_synth_timeline",
+          "last_completed_latency_seconds": 9.903,
+          "cache_hits": 0,
+          "estimated_cache_saved_seconds": 0.0,
+          "provider": "edge",
+          "model_version": "edge-tts-v1",
+          "artifact_sha256": "8b57e0431bb9c3eb865a2a6776ccb6f150a45bd3d9c7aa21ceb824d78d20a21b"
+        },
+        {
+          "stage": "s5_compile_dsl",
+          "last_completed_latency_seconds": 26.095,
+          "cache_hits": 0,
+          "estimated_cache_saved_seconds": 0.0,
+          "provider": "OpenAIProvider",
+          "model_version": "deepseek-flash",
+          "artifact_sha256": "6414beecc7dcd26b847d4e0667ecec7c5e03177825042804bd33a9f6207ce699"
+        },
+        {
+          "stage": "s6_verify_repair",
+          "last_completed_latency_seconds": 62.372,
+          "cache_hits": 0,
+          "estimated_cache_saved_seconds": 0.0,
+          "provider": "OpenAIProvider",
+          "model_version": "deepseek-flash",
+          "artifact_sha256": "ec060b8560cf3823e3becbefebc2e7baefc25a4a77a0ea8b9fb9778e6d871c9a"
+        },
+        {
+          "stage": "s7_render_bundle",
+          "last_completed_latency_seconds": 214.505,
+          "cache_hits": 0,
+          "estimated_cache_saved_seconds": 0.0,
+          "provider": "RemotionMP4Renderer",
+          "model_version": "remotion-h264",
+          "artifact_sha256": "ab6f631480a84c4b637d063f8d62796e6975abb08b4db9b062e46af5d12e3c08"
+        }
+      ],
+      "end_to_end_wall_seconds": 416.969,
+      "total_cache_hits": 0,
+      "estimated_cache_saved_seconds": 0.0,
+      "tool_call_count": 123,
+      "llm_prompt_tokens": 1219515,
+      "llm_completion_tokens": 51788,
+      "llm_cached_tokens": 999936,
+      "llm_total_tokens": 1271303,
+      "estimated_llm_cost_usd": 0.18624,
+      "estimated_tts_cost_usd": 0.0,
+      "estimated_total_cost_usd": 0.18624,
+      "cumulative_tool_call_count": 123,
+      "cumulative_llm_total_tokens": 1271303,
+      "cumulative_estimated_llm_cost_usd": 0.18624,
+      "has_video_mp4": true,
+      "has_showroom_index": true,
+      "artifact_manifest_hashes": {
+        "s1_ingest": "96f0428ec4324110f3cc61d2734e8e339ed8f644238c1e400cc018cfc789a192",
+        "s2_explore_facts": "fdf90226a7e2919177f8d7e998249d742d06a97f518198bb0bcddd63a055dffc",
+        "s3_plan_script": "3215d29a28b1e184d62fa2cd5b0f8803d09a18cf47f0b22df8ccf99fe4fabccd",
+        "s4_synth_timeline": "8b57e0431bb9c3eb865a2a6776ccb6f150a45bd3d9c7aa21ceb824d78d20a21b",
+        "s5_compile_dsl": "6414beecc7dcd26b847d4e0667ecec7c5e03177825042804bd33a9f6207ce699",
+        "s6_verify_repair": "ec060b8560cf3823e3becbefebc2e7baefc25a4a77a0ea8b9fb9778e6d871c9a",
+        "s7_render_bundle": "ab6f631480a84c4b637d063f8d62796e6975abb08b4db9b062e46af5d12e3c08"
+      }
     }
   ],
   "aggregate": {
-    "completed_runs": 3,
+    "completed_runs": 4,
     "languages": [
       "C",
       "Python",

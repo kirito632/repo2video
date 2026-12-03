@@ -35,7 +35,7 @@ from repo2video.contracts import (
 from repo2video.infra.atomic_io import sha256_text
 from repo2video.infra.llm import ScriptedLLMClient
 from repo2video.orchestrator import RunWorkspace
-from repo2video.stages.s5_compile_dsl import run_s5_compile_dsl
+from repo2video.stages.s5_compile_dsl import S5_SYSTEM_PROMPT, run_s5_compile_dsl
 
 
 def _make_inputs(tmp_path: Path) -> tuple[FactStore, NarrativeBeatScript]:
@@ -234,6 +234,14 @@ def _make_dsl(*, include_step1_entity: bool) -> StoryboardDSL:
     )
 
 
+def test_s5_prompt_limits_diagram_complexity_to_renderable_layouts() -> None:
+    assert "Keep it to 3–5 nodes, 2–6 edges" in S5_SYSTEM_PROMPT
+    assert "Do not represent numeric queue capacity, overflow warnings" in S5_SYSTEM_PROMPT
+    assert "Keep `DiagramSlot` compact (`<= 5` primitives" in S5_SYSTEM_PROMPT
+    assert "row_span >= 2" in S5_SYSTEM_PROMPT
+    assert "EVERY `focus_step`" in S5_SYSTEM_PROMPT
+
+
 def test_s5_retries_missing_expected_visual_entity_and_succeeds(tmp_path: Path) -> None:
     fs, script = _make_inputs(tmp_path)
     segments = {
@@ -267,3 +275,5 @@ def test_s5_retries_missing_expected_visual_entity_and_succeeds(tmp_path: Path) 
     assert len(sha) == 64
     assert len(dsl.scenes) == 5
     assert len(client.recorded_calls) == 2
+    _, manifest = ws.initialize()
+    assert manifest.entries["s5_compile_dsl"].fingerprint.stage_version == "1.1"

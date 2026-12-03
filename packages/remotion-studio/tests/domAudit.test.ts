@@ -257,7 +257,11 @@ test("contact sheet grid layout, frame selection, and HTML annotations handle 1-
   const grid4 = computeContactSheetGrid(4);
   assert.equal(grid4.cols, 2);
   assert.equal(grid4.rows, 2);
-  assert.equal(grid4.sheetWidth, 20 * 2 + 640 * 2 + 16);
+  assert.equal(grid4.tileWidth, 960);
+  assert.equal(grid4.tileHeight, 540);
+  assert.equal(grid4.footerHeight, 34);
+  assert.equal(grid4.sheetWidth, 20 * 2 + 960 * 2 + 16);
+  assert.equal(grid4.sheetHeight, 20 * 2 + 44 + 2 * (540 + 34) + 16);
 
   const grid6 = computeContactSheetGrid(6);
   assert.equal(grid6.cols, 3);
@@ -317,4 +321,5 @@ test("contact sheet grid layout, frame selection, and HTML annotations handle 1-
   assert.match(html, /s02 · s02_b01/);
   assert.match(html, /local #15 \| global #105/);
   assert.match(html, /6 beat frame\(s\) · 3x2/);
+  assert.doesNotMatch(html, /position:\s*absolute/);
 });

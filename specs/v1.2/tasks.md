@@ -9,7 +9,7 @@
 - **O1 (Token & Cost Observability + OpenAI Protocol Hardening)**: 在 `infra/llm` 与 `infra/tracing` 贯通线程安全的真实 `prompt / completion / cached tokens` 与 `cost_usd` 采集，修正 `resume` 追加日志统计口径，修复 `OpenAIProvider` 工具消息转换与推理模型参数兼容（关联不变量 #5, #7）。
 - **O2 (S2 Context Engineering & Compaction)**: 在 `S2_EXPLORE_FACTS` 实现无死锁、KV Prefix Cache 友好的分层上下文压缩（源头探测限流 + 活跃窗口重复读拦截 + 带 `symbol@L<line>` 锚点的高水位折叠），并通过隔离工作区 Ablation 验证成本下降与召回保持（关联不变量 #1, #4, #5, #7）。
 - **O3 (Gate A 布局根治 & Gate B 多模态闭环)**: 修复 Remotion 字幕隔离与 `655px` 垂直高度预算、双行节点防溢出及保底真过检，将前端单测纳入主验证门禁；基于热 Chromium 零新原生依赖合成多帧 Contact Sheet，消除 `--skip-gate-b` 硬编码 `9.0` 假分数并跑通 Gate B（关联不变量 #3, #5, #6）。
-- **O4 (端到端性能砍半：预打包复用 + 有界并发)**: 封装跨线程传播 `CancellationToken` 的有界并发执行器；消除 S6 逐镜重复打包与冷启 Chromium，打通 S6→S7 含音频预打包产物复用与多核并发渲染，并在 S4 落地逐句并发 TTS，将端到端耗时压至 5 分钟内（关联不变量 #2, #4, #5）。
+- **O4 (端到端性能砍半：预打包复用 + 有界并发)**: 封装跨线程传播 `CancellationToken` 的有界并发执行器；消除 S6 逐镜重复打包与冷启 Chromium，打通 S6→S7 含音频预打包产物复用与多核并发渲染，并在 S4 落地逐句并发 TTS；在固定基准工作负载上，相对配对的 v1.1 基线将端到端墙钟耗时中位数降低至少 50%，不使用统一绝对秒数（关联不变量 #2, #4, #5）。
 - **O5 (MCP Server 暴露 & S2 Map-Reduce 分治探索)**: 在 `cli` 层暴露零 `stdout` 污染、带路径白名单围栏的 `repo2video mcp-serve`；为中大型仓库提供上下文隔离的只读 Explorer Sub-agent 均衡分片与宿主确定性配额归并（关联不变量 #1, #4, #5, #7）。
 - **O6 (跨语种 Benchmark 成绩单与多仓静态 Showroom)**: 补齐第 3 语种开源仓库实测 Benchmark（零 `n/a` 指标），升级 Showroom 支持可选 `demos_manifest.json` 多仓库切换与精简静态站点一键导出（关联不变量 #6, #7）。
 
@@ -99,7 +99,7 @@
       - 为 `verify-scenes.ts` 支持预打包目录复用参数（`--serve-url <bundle_dir>` / `--bundle-cache-dir <dir>`），单次运行最多执行 1 次 Webpack `bundleProject()`；
       - 重构 `run_s6_verify_repair` 为“Attempt 0 全量 `scene_ids` 批量热 Chromium 初检 → 失败子集经 `run_bounded_parallel(max_workers=4)` 并发 LLM/VLM 修复 → 仅对变更子集批量复检”，按原始 `scene_id` 顺序确定性归并账本，保持离线 `_ScriptedGateARunner` 兼容并同步 `STATES.md`。
     - Offline Gate: 全通过路径仅调用 1 次 `verify_scenes`；工作线程内 `CancellationToken` 取消生效单测通过；`repo2video eval --offline` 全量故障注入零回归。
-    - Live Gate: 实测单仓 S6 阶段耗时从 `250–302s` 降至 `< 60s`（于 Task `4.4` Checkpoint 验证）。
+    - Live Gate: 记录 S6 阶段耗时及机器/工作负载信息；性能验收统一归口至 Task `4.5` 的配对基准，不设未经配对实测的绝对秒数。
 
   - [x] 4.2 S4 TTS 逐句有界并发合成与 EdgeTTS 瞬断指数退避重试
     - Meta: `Track: R | Redlines: #4, #6 | Verify: full | Depends on: 4.1`
@@ -118,11 +118,19 @@
       - 扩展 `VideoRendererProtocol.render_mp4` 支持可选预打包目录参数并递增 `S7_STAGE_VERSION = "1.1"`；
       - 在 `render-mp4.ts` 为 `renderMedia` 配置有界多核 `concurrency`（按 CPU 核心数自动有界计算并支持 `REMOTION_CONCURRENCY` 环境变量覆盖防 OOM）。
     - Offline Gate: 预打包命中复用（含音频校验）与缺失自动回退两条路径单测及 `tsc` 全部通过。
-    - Live Gate: 实测 S7 阶段降至 `60–90s` 区间，S1→S7 端到端总耗时降至 `< 300s`（5 分钟内）（于 Task `4.4` Checkpoint 验证）。
+    - Live Gate: 记录 S7 阶段耗时、输出帧数、编码参数及机器信息；性能验收统一归口至 Task `4.5` 的配对基准，不设未经配对实测的绝对秒数。
 
   - [x] 4.4 Checkpoint — `M7` 全量离线门禁与端到端性能/Gate B 实测验收
     - Offline Gate: `scripts/ai_verify.py --scope full`（含前后端单测、Schema 检查、`ruff`、`mypy`、三套 `tsc`）与 `.venv\Scripts\python.exe -m repo2video eval --offline` 100% 通过。
-    - Live Gate: 在 1 个真实标杆仓库跑通完整 `S1 -> S7`（开启 Gate B），确认 Gate A 首过率 `>= 80%`、Gate B 产出真实 VLM 评分、MP4 音画同步正常且总耗时 `< 300s`。
+    - Live Gate: 在 1 个真实标杆仓库跑通完整 `S1 -> S7`（开启 Gate B），确认 Gate A 首过率 `>= 80%`、Gate B 产出真实 VLM 评分、MP4 音画同步正常；性能结论使用真实单次 `run_end.duration_seconds`，历史 `4.4` 耗时数据不作为新配对基线。
+
+  - [ ] 4.5 建立可复现的 v1.1/v1.2 配对端到端性能基准
+    - Meta: `Track: R | Redlines: #5, #6 | Verify: full | Depends on: 4.1, 4.2, 4.3`
+    - Files: `repo2video/evals/benchmark_report.py`, `tests/test_benchmark_report.py`, `docs/benchmark_report.md`, `docs/benchmark_report.json`
+    - Spec:
+      - Benchmark 总耗时必须读取同一完整运行的 `run_end.payload.duration_seconds`；保留各阶段耗时作为诊断指标，不得将跨 resume 轮次的阶段耗时求和并标为端到端墙钟时间。
+      - 对固定的三语言标杆仓库，以相同仓库 commit、机器配置、模型/TTS 配置、Gate 设置和目标视频时长，分别运行 v1.1 与 v1.2；每个版本/仓库至少 3 次完整运行，报告中位数、单次结果和运行环境。
+      - Live Gate: 对每个仓库分别计算 v1.1 与 v1.2 三次运行的端到端墙钟耗时中位数，v1.2 中位数均须不高于配对 v1.1 中位数的 50%；Gate A/B、音画同步和成片规格继续满足既定质量契约。若基线条件不匹配或样本不足，结果标记为 `UNKNOWN`，不得判定性能目标完成。
 
 ---
 
@@ -158,7 +166,7 @@
     - Files: `docs/benchmark_report.md`, `docs/benchmark_report.json`
     - Spec: 使用优化后的 v1.2 管线（开启 S2 压缩与 Gate B 多模态审查）跑通 Python（`DM-Code-Agent`）、C（`esp32-s3-edge-gateway`）及第 3 个 TypeScript / Go / Rust 开源仓库，通过 `repo2video benchmark` 生成含真实 Token/Cost、Gate A 首过率与 VLM 双维均分的完整报表。
     - Offline Gate: `tests/test_benchmark_report.py` 校验生成的 JSON/Markdown 结构合法且零 `n/a` 缺失列。
-    - Live Gate: 覆盖 3 种语言真实运行产物，Gate A 首过率 `>= 80%`，Gate B 含真实评分，单仓端到端耗时 `< 300s`。
+    - Live Gate: 覆盖 3 种语言真实运行产物，Gate A 首过率 `>= 80%`，Gate B 含真实评分并报告真实单次运行耗时；端到端性能目标由 Task `4.5` 的配对基准验收。
 
   - [x] 7.2 升级 Showroom 支持可选 `demos_manifest.json` 多仓库切换与一键精简静态打包
     - Meta: `Track: R | Redlines: #1 | Verify: full | Depends on: 7.1`

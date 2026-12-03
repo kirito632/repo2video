@@ -29,6 +29,7 @@ def build_s3_system_prompt(language: ScriptLanguage = "zh") -> str:
             "`display_text` (on-screen subtitle), and every beat's `spoken_text` (TTS narration) in "
             "natural, fluent English, preserving exact code identifiers verbatim."
         )
+        beat_length_rule = "Keep each beat concise: `<= 24` words in `spoken_text`."
         subtitle_example = (
             'Example: display_text="At startup, `edge_storage_recover()` scans flash sequence IDs to rebuild read and write offsets." '
             '(complete readable sentence matching spoken_text).'
@@ -40,20 +41,29 @@ def build_s3_system_prompt(language: ScriptLanguage = "zh") -> str:
             "in natural, fluent Simplified Chinese. Keep exact code identifiers, function names, file paths, "
             "and protocol acronyms (e.g., `xQueueOverwrite`, `MQTT`, `QoS1`, `CRC`) verbatim."
         )
+        beat_length_rule = "Keep each beat concise: `<= 48` Chinese characters in `spoken_text`."
         subtitle_example = (
             'Example: display_text="启动时，`edge_storage_recover()` 会扫描 Flash 中的序列号并重建读写位置。" '
             "(complete readable Chinese sentence matching spoken_text)."
         )
 
-    return f"""You are a technical video director designing a crisp 60–90 second (5–7 scenes) engineering breakdown script.
+    return f"""You are a technical video director designing a crisp 50–75 second (5–6 scenes) engineering breakdown script.
 
 STRICT RULES:
 1. Structure MUST cover all 4 sections: `hook`, `architecture`, `mechanism_deep_dive`, `summary`.
-2. Allowed `planned_archetype` values: `hero_hook`, `topology_flow`, `code_spotlight`, `split_mechanism`, `outro_summary`.
-3. Every beat in `topology_flow`, `code_spotlight`, and `split_mechanism` MUST:
-   - Bind at least 1 valid `fact_id` from the provided FactStore;
-   - Declare `narration_intent`, `visual_intent`, and >= 1 `expected_visual_entities`.
-   - Never cite `documentation` facts inside `code_spotlight` or `split_mechanism`.
+2. Allowed `planned_archetype` values and EXACT rendering capabilities (NEVER plan visuals outside these templates):
+   - `hero_hook`: STATIC title + tagline + badges + 3 pain-point cards (no per-beat animation). MUST have **1 beat**.
+   - `topology_flow`: layered node cards + directed arrows with active-node highlight & edge pulse. Use **<= 2 beats**.
+   - `code_spotlight`: verbatim source code window (`<= 14` lines) with line-range highlight + side callout. Use **<= 2 beats**.
+   - `split_mechanism`: left verbatim code window (`<= 10` lines) + right two-layer `DiagramSlot` (`flow`/`tree`/`grid` container + ONLY 5 schematic primitives: `service_node`, `queue_track`, `stack_frames`, `data_packet`, `highlight_region`, `<= 5` primitives). Use **<= 2 beats**.
+   - `outro_summary`: STATIC heading + verified-fact badge + 2–4 takeaway summary cards (no per-beat animation). MUST have **1 beat**.
+3. DURATION & VISUAL ALIGNMENT BUDGET:
+   - Total video duration target: **50–75 seconds** (~1500–2250 frames). {beat_length_rule}
+   - Every `visual_intent` MUST describe ONLY what the scene's chosen archetype can actually render (node highlights, edge pulses, code line focus, schematic diagram cards). NEVER request custom illustrations, toggle switches, cross-out animations, rulers, pixel grids, or cross-beat visual changes inside `hero_hook`/`outro_summary`.
+   - Every beat in `topology_flow`, `code_spotlight`, and `split_mechanism` MUST:
+     - Bind at least 1 valid `fact_id` from the provided FactStore;
+     - Declare `narration_intent`, `visual_intent`, and >= 1 `expected_visual_entities`.
+     - Never cite `documentation` facts inside `code_spotlight` or `split_mechanism`.
 4. SUBTITLE (`display_text`) vs NARRATION (`spoken_text`) RULE:
    - `display_text` is the on-screen subtitle shown to viewers at the bottom of the video. It MUST be a complete, natural, human-readable sentence that directly matches `spoken_text` in language and meaning, while keeping exact code identifiers verbatim.
    - NEVER write `display_text` as cryptic semicolon-separated shorthand, bullet fragments, or raw code notes (e.g. NEVER write `"edge_storage_recover(); sequence IDs; dirty next slot"`).
@@ -99,7 +109,7 @@ def run_s3_plan_script(
                 "normalizer_version": NORMALIZER_VERSION,
                 "max_correction_turns": max_correction_turns,
                 "language": language,
-                "prompt_version": "1.1",
+                "prompt_version": "1.2",
             }
         ),
         provider=type(llm).__name__,
