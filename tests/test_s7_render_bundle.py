@@ -368,9 +368,10 @@ def test_s7_reuses_prebundled_dir_when_audio_matches_and_falls_back_when_stale_o
 
     # 2. Valid prebundle with matching master_audio.wav & .audio_sha256 -> reuses prebundle
     prebundle = ws.root / "artifacts" / ".remotion_bundle"
-    prebundle.mkdir(parents=True, exist_ok=True)
+    public_dir = prebundle / "public"
+    public_dir.mkdir(parents=True)
     (prebundle / "index.html").write_text("<html>bundle</html>", encoding="utf-8")
-    (prebundle / audio_path.name).write_bytes(b"RIFF_AUDIO_V1")
+    (public_dir / audio_path.name).write_bytes(b"RIFF_AUDIO_V1")
     (prebundle / ".audio_sha256").write_text(sha256_file(audio_path), encoding="utf-8")
     (ws.root / "dist" / "video.mp4").unlink()
 
@@ -387,3 +388,14 @@ def test_s7_reuses_prebundled_dir_when_audio_matches_and_falls_back_when_stale_o
         manifest, fs, timeline, verified_dsl, ledger, verified_sha, ws, r_stale, showroom_dist_dir=showroom_src
     )
     assert r_stale.calls[0][3] is None
+
+    # 4. A matching marker does not make an incomplete bundle reusable.
+    (prebundle / ".audio_sha256").write_text(sha256_file(audio_path), encoding="utf-8")
+    (public_dir / audio_path.name).unlink()
+    (ws.root / "dist" / "video.mp4").unlink()
+    r_missing_audio = _FakeVideoRenderer()
+    run_s7_render_bundle(
+        manifest, fs, timeline, verified_dsl, ledger, verified_sha, ws, r_missing_audio,
+        showroom_dist_dir=showroom_src,
+    )
+    assert r_missing_audio.calls[0][3] is None

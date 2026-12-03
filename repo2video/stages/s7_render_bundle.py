@@ -176,10 +176,10 @@ def _resolve_reusable_prebundle(
 ) -> Path | None:
     """校验 S6 预打包 Remotion 目录是否存在且音频资产与当前主音轨一致。"""
     prebundle_dir = workspace_root / "artifacts" / ".remotion_bundle"
-    if not (prebundle_dir / "index.html").exists():
+    if not (prebundle_dir / "index.html").is_file():
         return None
     if master_audio_path.exists():
-        if not (prebundle_dir / master_audio_path.name).exists():
+        if not (prebundle_dir / "public" / master_audio_path.name).is_file():
             return None
         sha_marker = prebundle_dir / ".audio_sha256"
         if not sha_marker.exists() or sha_marker.read_text(encoding="utf-8").strip() != master_audio_sha:

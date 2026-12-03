@@ -118,6 +118,7 @@ async function main(): Promise<void> {
       fs.copyFileSync(audioPath, path.join(publicDir, audioFileName));
     }
 
+    const bundleStartedAt = performance.now();
     const serveUrl = canReuseServeUrl
       ? serveUrlArg!
       : await bundleProject({
@@ -136,12 +137,14 @@ async function main(): Promise<void> {
           }),
         });
 
+    const bundleMs = canReuseServeUrl ? 0 : Math.round(performance.now() - bundleStartedAt);
     const inputProps = {
       bundle: renderBundle,
       audioSrc: audioFileName,
     };
 
     const browserExecutable = resolveBrowserExecutable();
+    const compositionStartedAt = performance.now();
     const composition = await selectComposition({
       serveUrl,
       id: "RepoVideo",
@@ -149,10 +152,12 @@ async function main(): Promise<void> {
       ...(browserExecutable ? { browserExecutable } : {}),
     });
 
+    const compositionMs = Math.round(performance.now() - compositionStartedAt);
     const concurrency = resolveRenderConcurrency();
     const x264Preset = resolveX264Preset();
     const imageFormat = "jpeg" as const;
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    const renderStartedAt = performance.now();
     await renderMedia({
       composition,
       serveUrl,
@@ -175,6 +180,9 @@ async function main(): Promise<void> {
         concurrency,
         imageFormat,
         x264Preset,
+        bundleMs,
+        compositionMs,
+        renderMs: Math.round(performance.now() - renderStartedAt),
       }),
     );
   } finally {
