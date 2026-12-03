@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 from typing import Protocol
@@ -20,7 +21,41 @@ from repo2video.infra.atomic_io import atomic_write_json, canonical_json_sha256,
 from repo2video.infra.process_control import run_managed_command
 from repo2video.infra.tracing import TraceWriter
 
-S7_STAGE_VERSION = "1.1"
+S7_STAGE_VERSION = "1.2"
+X264_PRESETS = {
+    "superfast",
+    "veryfast",
+    "faster",
+    "fast",
+    "medium",
+    "slow",
+    "slower",
+    "veryslow",
+    "placebo",
+}
+
+
+def _resolve_render_profile() -> dict[str, str | int]:
+    requested_preset = os.environ.get("REMOTION_X264_PRESET", "").strip()
+    x264_preset = requested_preset if requested_preset in X264_PRESETS else "veryfast"
+
+    requested_concurrency = os.environ.get("REMOTION_CONCURRENCY", "").strip()
+    try:
+        parsed_concurrency = float(requested_concurrency)
+    except ValueError:
+        parsed_concurrency = 0.0
+    if parsed_concurrency >= 1 and parsed_concurrency.is_integer():
+        concurrency = min(8, int(parsed_concurrency))
+    else:
+        cpu_count = max(1, os.cpu_count() or 1)
+        concurrency = max(1, min(6, cpu_count // 2 or 1))
+
+    return {
+        "image_format": "jpeg",
+        "jpeg_quality": 88,
+        "x264_preset": x264_preset,
+        "concurrency": concurrency,
+    }
 
 
 class VideoRendererProtocol(Protocol):
@@ -183,7 +218,9 @@ def run_s7_render_bundle(
             "06_gate_ledger.json": ledger_sha,
             "master_audio.wav": master_audio_sha,
         },
-        config_hash=canonical_json_sha256({"bundle_version": "1.0"}),
+        config_hash=canonical_json_sha256(
+            {"bundle_version": "1.0", "render_profile": _resolve_render_profile()}
+        ),
         provider=type(renderer).__name__,
         model_version="remotion-h264",
     )

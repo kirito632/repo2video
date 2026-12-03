@@ -16,7 +16,7 @@
 
 ### 模块: 阶段状态机 PipelineStages
 - Owner: `repo2video/contracts/envelope.py`（`StageId`、`STAGE_ORDER`）；调度 `repo2video/orchestrator/state_machine.py::OrchestratorStateMachine`
-- States（阶段，顺序固定）: `s1_ingest` → `s2_explore_facts` → `s3_plan_script` → `s4_synth_timeline` → `s5_compile_dsl`（`1.1`）→ `s6_verify_repair`（`1.2`）→ `s7_render_bundle`（`1.1`，支持复用 S6 含音频预打包目录与缺失自动回退）
+- States（阶段，顺序固定）: `s1_ingest` → `s2_explore_facts` → `s3_plan_script` → `s4_synth_timeline` → `s5_compile_dsl`（`1.1`）→ `s6_verify_repair`（`1.2`）→ `s7_render_bundle`（`1.2`，S6 预打包复用，编码 profile 参与缓存指纹）
 - Run 状态（`RunStateManifest.status`）: `running` / `completed` / `failed` / `cancelled`
 - 并发/防重/取消/幂等: 单进程顺序调度各阶段；`s2_explore_facts` 在 `--s2-mode mapreduce`（或 `auto` 且 `scanned_file_count >= 60`）下经 `s2_mapreduce.py` + `run_bounded_parallel` 并发运行 2-4 个上下文隔离分片子 Agent（`TraceWriter` `parent_id` 树，单分片异常容错，总事实 `>= 4` 放行，按证据等级排序截断至 `<= 25`）；`s4_synth_timeline` 内部经 `run_bounded_parallel(max_workers=4)` 并发合成未命中缓存 Beat 并按原始顺序拼接主音轨；`CancellationToken` + `GracefulInterruptHandler` 协作取消；阶段产物由指纹保证幂等复用
 - 恢复: 重启后 `RunWorkspace.initialize()` 对账磁盘产物与 `artifact_manifest.json`；`--from-stage X` 清除 X 及全部下游登记与产物后重算；默认 `until_stage = s7_render_bundle`（`state_machine.py` 与 CLI `--until-stage` 默认值一致）

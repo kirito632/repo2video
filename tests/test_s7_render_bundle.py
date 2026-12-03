@@ -153,7 +153,10 @@ def _make_demo_dsl() -> StoryboardDSL:
     )
 
 
-def test_s7_render_bundle_packages_showroom_and_hits_cache(tmp_path: Path) -> None:
+def test_s7_render_bundle_packages_showroom_and_invalidates_cache_on_profile_change(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     manifest, fs, script, timeline, dsl = _build_stage_inputs(tmp_path)
     ws = RunWorkspace(tmp_path / "runs" / "s7_unit", run_id="s7_unit", target_input="local")
 
@@ -218,6 +221,36 @@ def test_s7_render_bundle_packages_showroom_and_hits_cache(tmp_path: Path) -> No
     assert mp4_2 == mp4_1
     assert showroom_2 == showroom_1
     assert bundle2.run_id == bundle1.run_id
+
+    monkeypatch.setenv("REMOTION_X264_PRESET", "fast")
+    monkeypatch.setenv("REMOTION_CONCURRENCY", "2")
+    run_s7_render_bundle(
+        manifest,
+        fs,
+        timeline,
+        verified_dsl,
+        ledger,
+        verified_sha,
+        ws,
+        renderer,
+        showroom_dist_dir=showroom_src,
+    )
+    assert len(renderer.calls) == 2
+
+    monkeypatch.setenv("REMOTION_X264_PRESET", "not-a-preset")
+    monkeypatch.setenv("REMOTION_CONCURRENCY", "not-a-number")
+    run_s7_render_bundle(
+        manifest,
+        fs,
+        timeline,
+        verified_dsl,
+        ledger,
+        verified_sha,
+        ws,
+        renderer,
+        showroom_dist_dir=showroom_src,
+    )
+    assert len(renderer.calls) == 3
 
 
 class _AlwaysPassGateARunner:
