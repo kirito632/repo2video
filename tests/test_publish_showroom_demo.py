@@ -118,11 +118,11 @@ def test_publish_showroom_demos_prunes_unreferenced_contact_sheets(tmp_path: Pat
     showroom_dist.mkdir()
     (showroom_dist / "index.html").write_text("<html>showroom</html>", encoding="utf-8")
 
-    run_py = tmp_path / "runs" / "dm_run"
+    run_py = tmp_path / "runs" / "py_run"
     _write_fake_run(
         run_py,
-        run_id="dm_run",
-        repo_name="DM-Code-Agent",
+        run_id="py_run",
+        repo_name="Code-Agent",
         referenced_sheets=["media/contact_sheets/s01_attempt_0.png"],
         orphan_sheets=[
             "media/contact_sheets/s01_attempt_999_stale.png",
@@ -142,7 +142,7 @@ def test_publish_showroom_demos_prunes_unreferenced_contact_sheets(tmp_path: Pat
     out_dir = tmp_path / "published"
     result = publish_showroom_demos(
         [
-            RunPublishSpec(run_dir=run_py, slug="dm-code-agent", language="Python"),
+            RunPublishSpec(run_dir=run_py, slug="code-agent", language="Python"),
             RunPublishSpec(run_dir=run_c, slug="esp32-gateway", language="C"),
         ],
         out_dir,
@@ -152,12 +152,12 @@ def test_publish_showroom_demos_prunes_unreferenced_contact_sheets(tmp_path: Pat
 
     manifest = json.loads((out_dir / "demos_manifest.json").read_text(encoding="utf-8"))
     assert manifest["default_slug"] == "esp32-gateway"
-    assert [d["slug"] for d in manifest["demos"]] == ["dm-code-agent", "esp32-gateway"]
-    assert manifest["demos"][0]["base_path"] == "./demos/dm-code-agent"
+    assert [d["slug"] for d in manifest["demos"]] == ["code-agent", "esp32-gateway"]
+    assert manifest["demos"][0]["base_path"] == "./demos/code-agent"
 
-    dm_sheets = sorted(p.name for p in (out_dir / "demos" / "dm-code-agent" / "contact_sheets").glob("*.png"))
+    py_sheets = sorted(p.name for p in (out_dir / "demos" / "code-agent" / "contact_sheets").glob("*.png"))
     esp_sheets = sorted(p.name for p in (out_dir / "demos" / "esp32-gateway" / "contact_sheets").glob("*.png"))
-    assert dm_sheets == ["s01_attempt_0.png"]
+    assert py_sheets == ["s01_attempt_0.png"]
     assert esp_sheets == ["s01_attempt_1.png"]
     assert result["stats"] == {
         "copied_contact_sheets": 2,

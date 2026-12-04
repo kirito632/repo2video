@@ -1,4 +1,4 @@
-"""协作式运行级取消令牌与双段式 SIGINT 处理器（移植自 DM-Code-Agent）。"""
+"""协作式运行级取消令牌与双段式 SIGINT 处理器。"""
 
 from __future__ import annotations
 

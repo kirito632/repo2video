@@ -1,6 +1,6 @@
-"""Stage 5 契约：强约束 Remotion 分镜 DSL（4 个 P0 重型模板 + 1 个轻量收尾卡 + 双层布局 `DiagramSlot`）。
+"""Stage 5 契约：强约束 Remotion 分镜 DSL（4 个核心场景模板 + 1 个轻量收尾卡 + 双层布局 `DiagramSlot`）。
 
-架构升级（M0.1）：
+核心设计：
 1. **双层机制画布 (`DiagramSlot`)**：
    - 第一层为标准布局容器（`FlowLayout` 有向流/循环、`TreeLayout` 父子层级树、`GridLayout` 12x8 卡片网格）；
    - 第二层为受控图元（`service_node`、`queue_track`、`stack_frames`、`data_packet`、`highlight_region` + `DiagramEdge`）；
@@ -219,7 +219,7 @@ class DiagramSlot(BaseModel):
         return self
 
 
-# --- P0-1. HeroHookScene ---
+# --- 1. HeroHookScene ---
 class HeroBadge(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -239,7 +239,7 @@ class HeroHookSceneSpec(BaseModel):
     fact_ids: list[str] = Field(default_factory=list)
 
 
-# --- P0-2. TopologyFlowScene ---
+# --- 2. TopologyFlowScene ---
 class TopologyNode(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -303,7 +303,7 @@ class TopologyFlowSceneSpec(BaseModel):
         return self
 
 
-# --- P0-3. CodeSpotlightScene ---
+# --- 3. CodeSpotlightScene ---
 class CodeFocusStep(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -337,7 +337,7 @@ class CodeSpotlightSceneSpec(BaseModel):
         return self
 
 
-# --- P0-4. SplitMechanismScene ---
+# --- 4. SplitMechanismScene ---
 class SplitMechanismSceneSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

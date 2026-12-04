@@ -1,4 +1,4 @@
-"""Append-only JSONL v2.1 审计日志写入器（移植自 DM-Code-Agent 并扩展阶段状态机与 Gate 审计事件）。"""
+"""Append-only JSONL 审计日志写入器（支持阶段状态机与 Gate 审计事件）。"""
 
 from __future__ import annotations
 

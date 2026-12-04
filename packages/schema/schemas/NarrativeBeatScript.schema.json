@@ -130,7 +130,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "MVP 默认 5–7 个场景（60–90 秒）的完整叙事节拍脚本。",
+  "description": "默认 5–7 个场景（60–90 秒）的完整叙事节拍脚本。",
   "properties": {
     "video_title": {
       "maxLength": 80,

@@ -1,4 +1,4 @@
-"""会话审计日志读侧原语：条目 ID、归一化与前缀查询（精简移植自 DM-Code-Agent）。"""
+"""会话审计日志读侧原语：条目 ID、归一化与前缀查询。"""
 
 from __future__ import annotations
 

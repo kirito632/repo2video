@@ -221,12 +221,12 @@ test("multi-repo demos_manifest helpers resolve ?demo=<slug>, default fallback, 
     default_slug: "esp32-gateway",
     demos: [
       {
-        slug: "dm-code-agent",
-        label: "DM-Code-Agent (Python)",
-        run_id: "dm_code_agent_v12",
-        repo_name: "DM-Code-Agent",
+        slug: "code-agent",
+        label: "Code-Agent (Python)",
+        run_id: "code_agent_v12",
+        repo_name: "Code-Agent",
         language: "Python",
-        base_path: "./demos/dm-code-agent/",
+        base_path: "./demos/code-agent/",
       },
       {
         slug: "esp32-gateway",
@@ -239,20 +239,20 @@ test("multi-repo demos_manifest helpers resolve ?demo=<slug>, default fallback, 
     ],
   };
 
-  assert.equal(parseDemoSlugFromSearch("?demo=dm-code-agent&foo=1"), "dm-code-agent");
+  assert.equal(parseDemoSlugFromSearch("?demo=code-agent&foo=1"), "code-agent");
   assert.equal(parseDemoSlugFromSearch("?foo=1"), null);
 
   // Requested slug wins
-  const selected = resolveDemoSelection(manifest, "dm-code-agent");
-  assert.equal(selected?.slug, "dm-code-agent");
+  const selected = resolveDemoSelection(manifest, "code-agent");
+  assert.equal(selected?.slug, "code-agent");
   assert.deepEqual(resolveDemoAssetPaths(selected), {
-    basePath: "./demos/dm-code-agent",
-    bundlePath: "./demos/dm-code-agent/render_bundle.json",
-    videoPath: "./demos/dm-code-agent/video.mp4",
+    basePath: "./demos/code-agent",
+    bundlePath: "./demos/code-agent/render_bundle.json",
+    videoPath: "./demos/code-agent/video.mp4",
   });
   assert.equal(
-    normalizeContactSheetPath("media/contact_sheets/s01_attempt_0.png", "./demos/dm-code-agent"),
-    "./demos/dm-code-agent/contact_sheets/s01_attempt_0.png",
+    normalizeContactSheetPath("media/contact_sheets/s01_attempt_0.png", "./demos/code-agent"),
+    "./demos/code-agent/contact_sheets/s01_attempt_0.png",
   );
 
   // Unknown or omitted slug falls back to default_slug
@@ -260,7 +260,7 @@ test("multi-repo demos_manifest helpers resolve ?demo=<slug>, default fallback, 
   assert.equal(resolveDemoSelection(manifest, null)?.slug, "esp32-gateway");
 
   // Absent manifest preserves single-repo default paths
-  assert.equal(resolveDemoSelection(null, "dm-code-agent"), null);
+  assert.equal(resolveDemoSelection(null, "code-agent"), null);
   assert.deepEqual(resolveDemoAssetPaths(null), {
     basePath: ".",
     bundlePath: "./render_bundle.json",

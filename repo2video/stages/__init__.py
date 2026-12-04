@@ -1,3 +1,3 @@
-"""Resumable 7-stage compiler handlers (implemented across M1-M4)."""
+"""Resumable 7-stage compiler handlers."""
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Authoritative cross-language Pydantic v2 contracts for repo2video (M0.1)."""
+"""Authoritative cross-language Pydantic v2 contracts for repo2video."""
 
 from __future__ import annotations
 

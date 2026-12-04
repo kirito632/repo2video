@@ -1,3 +1,3 @@
-"""Low-level infrastructure primitives migrated and upgraded from DM-Code-Agent."""
+"""Low-level infrastructure primitives for repo2video."""
 
 from __future__ import annotations

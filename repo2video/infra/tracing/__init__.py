@@ -1,4 +1,4 @@
-"""Append-only JSONL session trace reader and writer (migrated from DM-Code-Agent)."""
+"""Append-only JSONL session trace reader and writer."""
 
 from __future__ import annotations
 

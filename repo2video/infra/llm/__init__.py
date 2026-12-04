@@ -1,4 +1,4 @@
-"""Modernized LLM & VLM client abstractions supporting native tool calling and Pydantic structured outputs."""
+"""LLM & VLM client abstractions supporting native tool calling and Pydantic structured outputs."""
 
 from __future__ import annotations
 

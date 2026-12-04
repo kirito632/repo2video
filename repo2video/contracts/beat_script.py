@@ -10,7 +10,7 @@ from .fact_store import FactStore
 
 NarrativeSection = Literal["hook", "architecture", "mechanism_deep_dive", "summary"]
 
-# MVP 第一版聚焦 4 个 P0 重型核心模板 + 1 个轻量组合收尾卡（TerminalBench 延后至 3 条真实视频验证后再独立抽象）
+# 支持 4 个核心场景模板 + 1 个轻量收尾卡
 SceneArchetypeId = Literal[
     "hero_hook",
     "topology_flow",
@@ -93,7 +93,7 @@ class SceneScriptItem(BaseModel):
 
 
 class NarrativeBeatScript(BaseModel):
-    """MVP 默认 5–7 个场景（60–90 秒）的完整叙事节拍脚本。"""
+    """默认 5–7 个场景（60–90 秒）的完整叙事节拍脚本。"""
 
     model_config = ConfigDict(extra="forbid")
 

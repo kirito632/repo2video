@@ -187,7 +187,7 @@ def test_benchmark_scoreboard_extracts_three_languages_and_cache_savings(tmp_pat
     r1 = _write_synthetic_run(
         runs_dir,
         run_id="py_run",
-        repo_name="DM-Code-Agent",
+        repo_name="Code-Agent",
         language="Python",
         commit_sha="a" * 40,
         gate_a_first_pass=0.8,
@@ -228,7 +228,7 @@ def test_benchmark_scoreboard_extracts_three_languages_and_cache_savings(tmp_pat
     assert scoreboard.runs[0].tool_call_count == 1
 
     md = render_benchmark_markdown(scoreboard)
-    assert "DM-Code-Agent" in md
+    assert "Code-Agent" in md
     assert "zod-lite" in md
     assert "fast-cli" in md
     assert "Three-Axis Quality Scoreboard" in md
@@ -241,7 +241,7 @@ def test_benchmark_uses_latest_completed_run_end_not_stage_sum(tmp_path: Path) -
     run_dir = _write_synthetic_run(
         tmp_path / "runs",
         run_id="resumed_run",
-        repo_name="DM-Code-Agent",
+        repo_name="Code-Agent",
         language="Python",
         commit_sha="e" * 40,
         gate_a_first_pass=0.85,
@@ -270,7 +270,7 @@ def test_benchmark_marks_missing_completed_run_end_unknown(tmp_path: Path) -> No
     run_dir = _write_synthetic_run(
         tmp_path / "runs",
         run_id="incomplete_run",
-        repo_name="DM-Code-Agent",
+        repo_name="Code-Agent",
         language="Python",
         commit_sha="e" * 40,
         gate_a_first_pass=0.85,
@@ -296,7 +296,7 @@ def test_cli_benchmark_generates_md_and_json_and_handles_missing_run(
     _write_synthetic_run(
         runs_dir,
         run_id="py_run",
-        repo_name="DM-Code-Agent",
+        repo_name="Code-Agent",
         language="Python",
         commit_sha="d" * 40,
         gate_a_first_pass=0.75,
@@ -320,12 +320,12 @@ def test_cli_benchmark_generates_md_and_json_and_handles_missing_run(
         ]
     )
     assert rc == 0
-    assert "DM-Code-Agent" in capsys.readouterr().out
+    assert "Code-Agent" in capsys.readouterr().out
     assert out_md.exists()
     assert out_json.exists()
     payload = json.loads(out_json.read_text(encoding="utf-8"))
     assert payload["run_count"] == 1
-    assert payload["runs"][0]["repo_name"] == "DM-Code-Agent"
+    assert payload["runs"][0]["repo_name"] == "Code-Agent"
 
     bad_rc = main(["benchmark", "--runs-dir", str(runs_dir), "--run-id", "does_not_exist"])
     assert bad_rc == 1
@@ -339,7 +339,7 @@ def test_benchmark_report_excludes_discarded_resume_attempts_and_renders_cost(
     run_dir = _write_synthetic_run(
         runs_dir,
         run_id="resumed_run",
-        repo_name="DM-Code-Agent",
+        repo_name="Code-Agent",
         language="Python",
         commit_sha="e" * 40,
         gate_a_first_pass=0.85,

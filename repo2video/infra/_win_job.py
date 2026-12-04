@@ -1,4 +1,4 @@
-"""Windows Job Object：把子进程树放进 KILL_ON_JOB_CLOSE 作业对象（移植自 DM-Code-Agent）。"""
+"""Windows Job Object：把子进程树放进 KILL_ON_JOB_CLOSE 作业对象。"""
 
 from __future__ import annotations
 

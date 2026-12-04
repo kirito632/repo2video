@@ -1,8 +1,7 @@
-"""LLM / VLM 客户端核心契约（升级自 DM-Code-Agent base_client.py）。
+"""LLM / VLM 客户端核心契约。
 
-关键升级：
-1. 引入结构化 `LLMClientProtocol`（消除 DM-Code-Agent 中 ScriptedClient 无法继承 BaseLLMClient 的 mypy 技术债）。
-2. 原生一等公民支持 `respond_structured(..., schema=PydanticModel)` 与多模态 `respond_vision_structured(..., image_paths=[...])`。
+定义结构化协议 `LLMClientProtocol` 与抽象基类 `BaseLLMClient`，原生支持工具调用、
+Pydantic 结构化输出 (`respond_structured`) 及多模态视觉结构化输出 (`respond_vision_structured`)。
 """
 
 from __future__ import annotations

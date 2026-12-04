@@ -1,4 +1,4 @@
-"""防灾难性回溯的超时正则引擎封装（移植自 DM-Code-Agent）。"""
+"""防灾难性回溯的超时正则引擎封装。"""
 
 from __future__ import annotations
 
